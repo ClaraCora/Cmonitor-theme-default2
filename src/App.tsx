@@ -309,6 +309,7 @@ function DashboardApp({
   }, [groupNodes, search, statusFilter, sortBy, pingSummaries])
 
   const siteName = me?.site_name || "Monitor"
+  const footerText = [config.subtitle.trim(), config.footer_text.trim()].filter(Boolean).join(" · ")
 
   useEffect(() => {
     document.title = [selectedNode?.name, siteName].filter(Boolean).join(" · ")
@@ -658,36 +659,11 @@ function DashboardApp({
         )}
       </main>
 
-      {/* Footer */}
-      <footer className="mt-auto border-t border-border/60 px-4 py-4 text-center text-xs text-muted-foreground sm:px-6 lg:px-8">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2">
-          <span>
-            {siteName}
-            {config.subtitle ? ` · ${config.subtitle}` : ""}
-            {config.footer_text ? ` · ${config.footer_text}` : ""}
-          </span>
-          <span>
-            Theme{" "}
-            <a
-              href="https://github.com/jeannnz/monitor-theme-vibe"
-              target="_blank"
-              rel="noreferrer"
-              className="font-medium text-foreground hover:text-primary"
-            >
-              Vibe
-            </a>{" "}
-            · Powered by{" "}
-            <a
-              href="https://github.com/ClaraCora/Cmonitor"
-              target="_blank"
-              rel="noreferrer"
-              className="font-medium text-foreground hover:text-primary"
-            >
-              Monitor
-            </a>
-          </span>
-        </div>
-      </footer>
+      {footerText && (
+        <footer className="mt-auto border-t border-border/60 px-4 py-4 text-center text-xs text-muted-foreground sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-[1600px] [overflow-wrap:anywhere]">{footerText}</div>
+        </footer>
+      )}
 
       {/* Right-Edge Bottom-Docked Floating Control Capsule (吸附在屏幕右侧边缘靠下方) */}
       <div
