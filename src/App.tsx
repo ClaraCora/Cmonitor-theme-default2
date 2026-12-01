@@ -1,3 +1,4 @@
+import { ViewportPanel } from "@/components/ViewportPanel"
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import {
   Bell,
@@ -652,30 +653,32 @@ function DashboardApp({
               ) : viewMode === "compact" ? (
                 <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                   {displayedNodes.map((n) => (
-                    <NodeCompactCard
-                      key={n.id}
-                      node={n}
-                      showBilling={config.show_billing}
-                      showPing={config.show_ping}
-                      pingSummary={pingSummaries.get(n.id)}
-                      onOpen={() => openNode(n.id)}
-                      onOpenLatency={() => openNode(n.id, "latency")}
-                    />
+                    <ViewportPanel key={JSON.stringify([n.id, n.website])}>
+                      <NodeCompactCard
+                        node={n}
+                        showBilling={config.show_billing}
+                        showPing={config.show_ping}
+                        pingSummary={pingSummaries.get(n.id)}
+                        onOpen={() => openNode(n.id)}
+                        onOpenLatency={() => openNode(n.id, "latency")}
+                      />
+                    </ViewportPanel>
                   ))}
                 </div>
               ) : (
                 <div className={cn("grid items-start gap-4", gridColsClass)}>
                   {displayedNodes.map((n) => (
-                    <NodeCard
-                      key={n.id}
-                      node={n}
-                      showSparkline={config.show_sparkline}
-                      showBilling={config.show_billing}
-                      showPing={config.show_ping}
-                      pingSummary={pingSummaries.get(n.id)}
-                      onOpen={() => openNode(n.id)}
-                      onOpenLatency={() => openNode(n.id, "latency")}
-                    />
+                    <ViewportPanel key={JSON.stringify([n.id, n.website])}>
+                      <NodeCard
+                        node={n}
+                        showSparkline={config.show_sparkline}
+                        showBilling={config.show_billing}
+                        showPing={config.show_ping}
+                        pingSummary={pingSummaries.get(n.id)}
+                        onOpen={() => openNode(n.id)}
+                        onOpenLatency={() => openNode(n.id, "latency")}
+                      />
+                    </ViewportPanel>
                   ))}
                 </div>
               )}

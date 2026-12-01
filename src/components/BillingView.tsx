@@ -179,7 +179,7 @@ export function BillingView({
                     </div>
                     <div className="tnum flex shrink-0 items-center gap-2">
                       <span className="font-medium text-foreground">
-                        {n.traffic_limit > 0 ? pair(used, n.traffic_limit) : `${bytes(used)} / ${FOREVER}`}
+                        {n.traffic_limit > 0 ? pair(used, n.traffic_limit, n.traffic_base) : `${bytes(used, undefined, n.traffic_base)} / ${FOREVER}`}
                       </span>
                       {pct !== null && (
                         <Badge

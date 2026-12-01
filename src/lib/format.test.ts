@@ -20,6 +20,8 @@ for (const invalid of [undefined, null, "", "  ", "/admin", "//foo.example", "ja
   eq(websiteHref(invalid), undefined, "无效或未提供的官网隐藏")
 }
 
+eq(bytes(1000 ** 3, 2, 1000), "1.00 GB", "商家十进制 GB")
+eq(pair(1e9, 3e9, 1000), "1.00 / 3.00 GB", "商家配额按同一进制")
 eq(bytes(0), "0 B", "bytes(0)")
 eq(bytes(0.5), "0 B", "bytes(0.5) 不能落到 UNITS[-1]")
 eq(bytes(-1), "0 B", "bytes(负数)")

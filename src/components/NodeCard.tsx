@@ -140,8 +140,8 @@ export function OsIcon({ os, className }: { os: string; className?: string }) {
 
 function trafficFoot(node: Node) {
   return node.traffic_limit > 0
-    ? pair(monthUsage(node), node.traffic_limit)
-    : `${bytes(monthUsage(node))} / ${FOREVER}`
+    ? pair(monthUsage(node), node.traffic_limit, node.traffic_base)
+    : `${bytes(monthUsage(node), undefined, node.traffic_base)} / ${FOREVER}`
 }
 
 export function Expiry({ node }: { node: Node }) {
@@ -546,9 +546,9 @@ export function NodeCard({
               </div>
               <div className="tnum flex items-center gap-3 text-[11px] text-muted-foreground">
                 <span>
-                  {tr("总", "Total")} ↓ {bytes(node.total_rx)}
+                  {tr("总", "Total")} ↓ {bytes(node.total_rx, undefined, node.traffic_base)}
                 </span>
-                <span>↑ {bytes(node.total_tx)}</span>
+                <span>↑ {bytes(node.total_tx, undefined, node.traffic_base)}</span>
               </div>
             </div>
 

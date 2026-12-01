@@ -624,7 +624,7 @@ export function NodeDetail({
             }
             sublabel={
               node.traffic_limit > 0
-                ? pair(monthUsage(node), node.traffic_limit)
+                ? pair(monthUsage(node), node.traffic_limit, node.traffic_base)
                 : m
                   ? pair(m.disk_used, m.disk_total)
                   : bytes(node.disk_total)
@@ -665,17 +665,17 @@ export function NodeDetail({
           <div className="tnum space-y-1.5 text-xs">
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">{tr("今日流量", "Today")}</span>
-              <span className="font-medium">↓ {bytes(node.day_rx)} · ↑ {bytes(node.day_tx)}</span>
+              <span className="font-medium">↓ {bytes(node.day_rx, undefined, node.traffic_base)} · ↑ {bytes(node.day_tx, undefined, node.traffic_base)}</span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">
                 {tr("本月流量", "Month")} ({trafficModeLabel(node.traffic_mode, lang)})
               </span>
-              <span className="font-medium">↓ {bytes(node.month_rx)} · ↑ {bytes(node.month_tx)}</span>
+              <span className="font-medium">↓ {bytes(node.month_rx, undefined, node.traffic_base)} · ↑ {bytes(node.month_tx, undefined, node.traffic_base)}</span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">{tr("累计总流量", "Total")}</span>
-              <span className="font-medium">↓ {bytes(node.total_rx)} · ↑ {bytes(node.total_tx)}</span>
+              <span className="font-medium">↓ {bytes(node.total_rx, undefined, node.traffic_base)} · ↑ {bytes(node.total_tx, undefined, node.traffic_base)}</span>
             </div>
             <div className="flex items-center justify-between border-t pt-1.5">
               <span className="text-muted-foreground">{tr("并发连接 / 进程", "Connections / Procs")}</span>

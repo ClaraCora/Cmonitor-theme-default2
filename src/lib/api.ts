@@ -80,6 +80,7 @@ export type Node = {
    * without a date. Absent on older hubs.
    */
   expires_in?: number | null
+  traffic_base?: 1000 | 1024
   traffic_limit: number
   traffic_mode: string
   traffic_reset_day: number

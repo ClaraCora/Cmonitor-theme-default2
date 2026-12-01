@@ -1,3 +1,4 @@
+import { ViewportPanel } from "@/components/ViewportPanel"
 import { useState } from "react"
 import { ArrowDown, ArrowUp, ArrowUpRight, ChevronDown, ChevronRight, Radio } from "lucide-react"
 
@@ -212,7 +213,7 @@ function TableRowItem({
         <td className="hidden px-3 py-3 md:table-cell">
           <MiniBar
             pct={trafficPct}
-            label={node.traffic_limit > 0 ? bytes(node.traffic_limit, 0) : FOREVER}
+            label={node.traffic_limit > 0 ? bytes(node.traffic_limit, 0, node.traffic_base) : FOREVER}
             tone="blue"
           />
         </td>
@@ -287,7 +288,7 @@ function TableRowItem({
                       : tr("当前离线", "Currently Offline")}
                   </div>
                   <div className="tnum text-muted-foreground">
-                    {tr("今日", "Today")} ↓ {bytes(node.day_rx)} ↑ {bytes(node.day_tx)} · {tr("总计", "Total")} ↓ {bytes(node.total_rx)} ↑ {bytes(node.total_tx)}
+                    {tr("今日", "Today")} ↓ {bytes(node.day_rx, undefined, node.traffic_base)} ↑ {bytes(node.day_tx, undefined, node.traffic_base)} · {tr("总计", "Total")} ↓ {bytes(node.total_rx, undefined, node.traffic_base)} ↑ {bytes(node.total_tx, undefined, node.traffic_base)}
                   </div>
                 </div>
 
@@ -407,18 +408,17 @@ export function ServerTable({
               <th className="px-3 py-2.5 text-right">{tr("操作", "Action")}</th>
             </tr>
           </thead>
-          <tbody>
-            {nodes.map((n) => (
+          {nodes.map((n) => (
+            <ViewportPanel key={JSON.stringify([n.id, n.website])} table>
               <TableRowItem
-                key={n.id}
                 node={n}
                 showBilling={showBilling}
                 showPing={showPing}
                 pingSummary={pingSummaries?.get(n.id)}
                 onOpen={onOpen}
               />
-            ))}
-          </tbody>
+            </ViewportPanel>
+          ))}
         </table>
       </div>
     </Card>

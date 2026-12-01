@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { useViewport } from "@/components/ViewportPanel"
+import { memo, useEffect, useId, useMemo, useRef, useState } from "react"
 import type { Node } from "@/lib/api"
 import { countryInfo } from "@/lib/format"
 import { useI18n } from "@/lib/i18n"
@@ -500,7 +501,7 @@ export function VibeConcentricRings({
 
 /* ============================================================================
  * 5. VibeWorldMap — High-Precision 3D Orthographic Vector Globe & 2,183-Dot Matrix Map
- *    Auto-rotates continuously by default; pauses ONLY when pointer hovers the globe;
+ *    Auto-rotates continuously by default; pauses off screen and on hover;
  *    never resets rotation on arc connections; clean label-free presentation.
  * ============================================================================ */
 
@@ -628,15 +629,22 @@ export type CountryCluster = {
   avgCpu: number
 }
 
-export function VibeWorldMap({
-  nodes,
-  mode,
-  onSelectNode,
-}: {
+type MapProps = {
   nodes: Node[]
   mode: "globe" | "dotted"
   onSelectNode?: (id: number) => void
-}) {
+}
+
+export function VibeWorldMap(props: MapProps) {
+  const { ref, active } = useViewport<HTMLDivElement>()
+  return (
+    <div ref={ref} className={props.mode === "dotted" ? "h-full" : "shrink-0"}>
+      <WorldMapContent {...props} active={active} />
+    </div>
+  )
+}
+
+const WorldMapContent = memo(function WorldMapContent({ nodes, mode, onSelectNode, active }: MapProps & { active: boolean }) {
   const { lang } = useI18n()
   const uid = useId().replace(/:/g, "")
 
@@ -689,19 +697,19 @@ export function VibeWorldMap({
   }, [locations])
 
   // Globe orientation state [lon0, lat0] — auto-rotates continuously by default,
-  // pauses ONLY while pointer hovers or drags on the globe SVG, and NEVER resets on data/arc updates.
+  // pauses off screen and during interaction, and NEVER resets on data/arc updates.
   const [rotation, setRotation] = useState<[number, number]>([105, 22])
   const [isHoveringGlobe, setIsHoveringGlobe] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const dragRef = useRef<{ startX: number; startY: number; lon0: number; lat0: number } | null>(null)
 
   useEffect(() => {
-    if (mode !== "globe" || isHoveringGlobe || isDragging) return
+    if (!active || mode !== "globe" || isHoveringGlobe || isDragging) return
     const timer = setInterval(() => {
       setRotation(([lon, lat]) => [((lon + 0.6 + 540) % 360) - 180, lat])
     }, 50)
     return () => clearInterval(timer)
-  }, [mode, isHoveringGlobe, isDragging])
+  }, [active, mode, isHoveringGlobe, isDragging])
 
   /* ==========================================================================
    * MODE A: High-Density 2,183-Dot World Matrix
@@ -834,7 +842,7 @@ export function VibeWorldMap({
 
   /* ==========================================================================
    * MODE B: 3D Orthographic Vector Globe
-   *         Auto-spinning by default, pauses ONLY when hovering the globe,
+   *         Auto-spinning by default, pauses off screen and on hover,
    *         label-free, with stable 3D great-circle arcs.
    * ========================================================================== */
   const cx = 100
@@ -1100,7 +1108,4 @@ export function VibeWorldMap({
       </svg>
     </div>
   )
-}
-
-
-
+}, (previous, next) => !previous.active && !next.active && previous.mode === next.mode)
