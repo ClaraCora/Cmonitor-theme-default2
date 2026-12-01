@@ -346,7 +346,10 @@ export function useNodes() {
 
 export type PingHealth = "excellent" | "good" | "jitter" | "critical"
 
+export type ProbeIssue = "dns_error" | "dns_timeout" | "tcp_timeout" | "failed" | "stale" | "pending"
+
 export type PingProbeSummary = {
+  issue?: ProbeIssue
   id: number
   name: string
   values: (number | null)[]
@@ -370,6 +373,7 @@ export type NodePingSummary = {
   jitterMs: number
   health: PingHealth | "empty"
   error?: boolean
+  issue?: ProbeIssue
 }
 
 function cleanDespike(values: (number | null)[], window = 5, sigmas = 3): (number | null)[] {
@@ -564,17 +568,52 @@ export function summarizeLivePings(pings: LivePing[]): NodePingSummary {
   if (existing) return existing
   const probes: Record<string, string> = {}
   const rows: { task_id: number; ts: number; latency: number | null }[] = []
+  const loss: Record<string, number> = {}
+  const issues = new Map<number, ProbeIssue>()
+  const lastSuccess = new Map<number, number>()
   for (const p of pings) {
-    if (!Number.isSafeInteger(p.id) || p.status === "pending" || p.status === "stale") continue
+    if (!Number.isSafeInteger(p.id)) continue
     probes[p.id] = p.name
-    const values = p.samples?.length ? p.samples : p.latency === null ? [] : [p.latency]
+    const values = p.samples?.length ? p.samples : p.latency == null ? [] : [p.latency]
+    const last = p.latency ?? values.at(-1)
+    const failed = p.status === "failed" || (!p.status && last != null && last < 0)
+    if (p.status === "stale" || p.status === "pending") issues.set(p.id, p.status)
+    else if (failed) issues.set(p.id, p.reason ?? (last === -3 ? "dns_error" : last === -2 ? "dns_timeout" : last === -1 ? "tcp_timeout" : "failed"))
+
+    let attempts = 0, timeouts = 0
     values.forEach((latency, ts) => {
-      // The Agent uses -1 for a timed out TCP probe and lower codes for DNS errors.
-      if (Number.isFinite(latency) && latency >= -1) rows.push({task_id: p.id, ts, latency})
+      if (!Number.isFinite(latency)) return
+      if (latency >= -1 && latency <= 60_000) {
+        attempts++
+        if (latency === -1) timeouts++
+        else if (latency >= 0) lastSuccess.set(p.id, latency)
+      }
+      // DNS failures leave gaps in the chart, but never count as TCP packet loss.
+      rows.push({task_id: p.id, ts, latency})
     })
+    if (!values.length && issues.has(p.id)) rows.push({task_id: p.id, ts: 0, latency: null})
+    loss[p.id] = attempts ? timeouts / attempts * 100 : 0
   }
-  const summary = summarizePing({ probes, ping: rows })
-  if (pings.length && !summary.probes.length) summary.error = true
+  const summary = summarizePing({ probes, ping: rows, loss })
+  const priority: ProbeIssue[] = ["dns_error", "dns_timeout", "tcp_timeout", "failed", "stale", "pending"]
+  for (const p of summary.probes) {
+    p.issue = issues.get(p.id)
+    if (p.issue) {
+      p.latest = lastSuccess.get(p.id) ?? null
+      if (p.issue !== "stale" && p.issue !== "pending") p.health = "critical"
+    }
+  }
+  const failure = priority.slice(0, 4).find(issue => summary.probes.some(p => p.issue === issue))
+  if (failure) {
+    summary.issue = failure
+    summary.health = "critical"
+  } else if (summary.probes.length && summary.probes.every(p => p.issue === "stale" || p.issue === "pending")) {
+    summary.issue = summary.probes.some(p => p.issue === "stale") ? "stale" : "pending"
+  } else if (summary.probes.some(p => p.issue)) {
+    const active = summary.probes.filter(p => !p.issue)
+    summary.health = active.some(p => p.health === "critical") ? "critical"
+      : active.some(p => p.health === "jitter") ? "jitter" : active.some(p => p.health === "good") ? "good" : "excellent"
+  }
   liveSummaries.set(pings, summary)
   return summary
 }

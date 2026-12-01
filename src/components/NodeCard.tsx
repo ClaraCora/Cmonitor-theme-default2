@@ -20,7 +20,7 @@ import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import { Meter } from "@/components/Meter"
 import { PING_PROBE_COLORS, VibePingSparkline, VibeSparkline } from "@/components/VibeCharts"
-import { nodeSpeedHistory, type Node, type NodePingSummary } from "@/lib/api"
+import { nodeSpeedHistory, type Node, type NodePingSummary, type ProbeIssue } from "@/lib/api"
 import {
   bytes,
   cpuName,
@@ -179,6 +179,15 @@ export function Expiry({ node }: { node: Node }) {
   )
 }
 
+const issueText: Record<ProbeIssue, [string, string]> = {
+  dns_error: ["DNS 解析失败", "DNS error"],
+  dns_timeout: ["DNS 超时", "DNS timeout"],
+  tcp_timeout: ["TCP 超时", "TCP timeout"],
+  failed: ["探测失败", "Probe failed"],
+  stale: ["数据过期", "Stale data"],
+  pending: ["等待探测", "Pending"],
+}
+
 export function PingHealthBadge({
   summary,
   compact = false,
@@ -193,7 +202,13 @@ export function PingHealthBadge({
   const lossTag = maxLoss >= 1 ? `${Math.round(maxLoss)}%` : maxLoss > 0 ? "<1%" : null
 
   const cfg =
-    health === "critical"
+    summary.issue
+      ? {
+          cls: summary.issue === "pending" || summary.issue === "stale" ? "bg-muted text-muted-foreground" : "bg-rose-500/14 text-rose-600 dark:text-rose-300",
+          dot: summary.issue === "pending" || summary.issue === "stale" ? "bg-muted-foreground" : "bg-rose-500",
+          text: tr(...issueText[summary.issue]),
+        }
+      : health === "critical"
       ? {
           cls: "bg-rose-500/14 text-rose-600 dark:text-rose-300",
           dot: "bg-rose-500",
@@ -319,7 +334,7 @@ function NodePingStrip({
             {tr("延迟", "Ping")}
           </span>
           <span className="tnum text-xs font-bold text-foreground">
-            {summary.medianMs !== null ? `${summary.medianMs} ms` : tr("超时", "Timeout")}
+            {summary.issue ? null : summary.medianMs !== null ? `${summary.medianMs} ms` : tr("超时", "Timeout")}
           </span>
           <PingHealthBadge summary={summary} compact />
         </div>
@@ -359,10 +374,13 @@ function NodePingStrip({
               : p.health === "jitter"
                 ? "#f59e0b"
                 : PING_PROBE_COLORS[i % PING_PROBE_COLORS.length]
+          const state = p.issue ? tr(...issueText[p.issue]) : null
+          const current = state ?? (p.latestTimedOut ? tr("超时", "Timeout") : p.latest !== null ? `${p.latest}ms` : "—")
+          const previous = (p.issue || p.latestTimedOut) && p.latest !== null ? ` · ${tr("上次成功", "Last success")} ${p.latest}ms` : ""
           return (
             <div
               key={p.id}
-              title={`${p.name} · ${tr("当前", "Now")} ${p.latest !== null ? `${p.latest}ms` : tr("超时", "Timeout")} · ${tr("中位", "Med")} ${p.median !== null ? `${p.median}ms` : "—"} · ${tr("抖动", "Jitter")} ±${p.jitter}ms · ${tr("丢包", "Loss")} ${p.loss}%`}
+              title={`${p.name} · ${tr("当前", "Now")} ${current}${previous} · ${tr("中位", "Med")} ${p.median !== null ? `${p.median}ms` : "—"} · ${tr("抖动", "Jitter")} ±${p.jitter}ms · ${tr("丢包", "Loss")} ${p.loss}%`}
               className="flex min-w-0 items-center justify-between gap-1 rounded-lg bg-card/75 px-2 py-1 text-[10px]"
             >
               <span className="inline-flex min-w-0 items-center gap-1 text-muted-foreground">
@@ -374,7 +392,7 @@ function NodePingStrip({
               </span>
               <span
                 className={cn(
-                  "tnum shrink-0 font-semibold",
+                  "tnum min-w-0 truncate font-semibold",
                   p.health === "critical"
                     ? "text-rose-500"
                     : p.health === "jitter"
@@ -382,7 +400,7 @@ function NodePingStrip({
                       : "text-foreground",
                 )}
               >
-                {p.median !== null ? `${p.median}ms` : tr("超时", "T/O")}
+                {state ?? (p.median !== null ? `${p.median}ms` : tr("超时", "T/O"))}
                 {p.loss >= 1 && (
                   <span className="ml-0.5 text-[9px] font-normal text-rose-500">
                     ·{Math.round(p.loss)}%
