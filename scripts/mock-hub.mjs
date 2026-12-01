@@ -176,7 +176,10 @@ function snapshot(url) {
   const now = Math.floor(Date.now() / 1000)
   const nodes = NODES.filter(n => admin || n.public).map(n => {
     const row = buildNode(n, now)
-    if (AUTHED) { row.remark = n.seed[7]; row.website = "" }
+    if (AUTHED) {
+      row.remark = n.seed[7]
+      row.website = n.id % 3 === 1 ? `https://provider.example/nodes/${n.id}` : ""
+    }
     if (admin) row.hostname = "dev-" + n.id
     return row
   })

@@ -55,6 +55,8 @@ export type Node = {
   group?: string
   /** Public one-line remark set by the operator (up to 100 chars). */
   public_remark?: string
+  /** Provider site, returned only to authenticated viewers. */
+  website?: string
   last_seen: number
   /** Seconds since `last_seen` on the hub's clock, null for a node never seen. Absent on older hubs. */
   last_seen_ago?: number | null
@@ -147,6 +149,22 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 const KEEP = 60
 export const speedHistory = new Map<string | null, { rx: number; tx: number }[]>()
 export const nodeSpeedHistory = new Map<number, { rx: number; tx: number; cpu: number }[]>()
+
+/** Sum the existing per-node samples for the current intersection of region and tag/group. */
+export function selectedSpeedHistory(nodes: Pick<Node, "id">[]): { rx: number; tx: number }[] {
+  const series = nodes.map(node => nodeSpeedHistory.get(node.id) ?? [])
+  const length = series.reduce((longest, samples) => Math.max(longest, samples.length), 0)
+  const totals = Array.from({ length }, () => ({ rx: 0, tx: 0 }))
+  for (const samples of series) {
+    // New nodes have shorter histories; their newest sample belongs to the same Hub frame.
+    const start = length - samples.length
+    samples.forEach((sample, i) => {
+      totals[start + i].rx += sample.rx
+      totals[start + i].tx += sample.tx
+    })
+  }
+  return totals
+}
 
 let historyPresets = new Set<string>()
 

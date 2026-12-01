@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import {
   Activity,
   ArrowDown,
@@ -12,19 +12,21 @@ import { WeeklyTraffic } from "@/components/WeeklyTraffic"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import { VibeSparkline, VibeWorldMap } from "@/components/VibeCharts"
-import { groupsOf, speedHistory, type Node } from "@/lib/api"
+import { groupsOf, selectedSpeedHistory, speedHistory, type Node } from "@/lib/api"
 import { bytes, rate } from "@/lib/format"
+import { regionCode } from "@/lib/regions"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
-function TrafficMetrics({ nodes, group, standalone }: {
+function TrafficMetrics({ nodes, group, region, standalone }: {
   nodes: Node[]
   group: string | null
+  region: string | null
   standalone: boolean
 }) {
   const { tr } = useI18n()
   const sum = (pick: (n: Node) => number) => nodes.reduce((total, n) => total + pick(n), 0)
-  const speeds = speedHistory.get(group) ?? []
+  const speeds = useMemo(() => region === null ? speedHistory.get(group) ?? [] : selectedSpeedHistory(nodes), [region, group, nodes])
   const nowSpeed = speeds.at(-1) ?? { rx: 0, tx: 0 }
   const day = sum(n => n.day_rx + n.day_tx)
   const down = sum(n => n.month_rx)
@@ -103,10 +105,10 @@ function GlobalNodes({ nodes, defaultMapStyle, onSelectNode }: {
   const { tr } = useI18n()
   const [mapMode, setMapMode] = useState<"globe" | "dotted">(defaultMapStyle)
 
-  const countries = [...new Set(nodes.map((n) => n.country).filter(Boolean))]
+  const countries = new Set(nodes.map((n) => regionCode(n.country)).filter(Boolean))
   const groups = groupsOf(nodes)
   const onlineCount = nodes.filter((n) => n.online).length
-  const onlinePct = nodes.length > 0 ? (onlineCount / nodes.length) * 100 : 100
+  const onlinePct = nodes.length > 0 ? (onlineCount / nodes.length) * 100 : 0
 
   return (
     <Card className="min-w-0 justify-between gap-2 p-3.5">
@@ -155,13 +157,13 @@ function GlobalNodes({ nodes, defaultMapStyle, onSelectNode }: {
               <span className="truncate text-[11px] text-muted-foreground">
                 {tr("地区", "Regions")}
               </span>
-              <span className="tnum font-bold text-foreground">{countries.length || 1}</span>
+              <span className="tnum font-bold text-foreground">{countries.size}</span>
             </div>
             <div className="flex items-center justify-between rounded-lg bg-card-subtle px-2.5 py-1.5 text-xs">
               <span className="truncate text-[11px] text-muted-foreground">
                 {tr("分组", "Groups")}
               </span>
-              <span className="tnum font-bold text-foreground">{groups.length || 1}</span>
+              <span className="tnum font-bold text-foreground">{groups.length || Number(nodes.length > 0)}</span>
             </div>
             <div className="flex items-center justify-between rounded-lg bg-card-subtle px-2.5 py-1.5 text-xs">
               <span className="truncate text-[11px] text-muted-foreground">
@@ -200,29 +202,30 @@ function GlobalNodes({ nodes, defaultMapStyle, onSelectNode }: {
 }
 
 export function Summary({
-  nodes, allNodes, presetTags, group, showKpi, showAnalytics, showBilling, mapStyle, onSelectNode,
+  nodes, costNodes, presetTags, group, region, showKpi, showAnalytics, showBilling, mapStyle, onSelectNode,
 }: {
   nodes: Node[]
-  allNodes: Node[]
+  costNodes: Node[]
   presetTags: string[]
   group: string | null
+  region: string | null
   showKpi: boolean
   showAnalytics: boolean
   showBilling: boolean
   mapStyle: "globe" | "dotted"
   onSelectNode: (id: number) => void
 }) {
-  if (!showAnalytics) return showKpi ? <TrafficMetrics nodes={nodes} group={group} standalone /> : null
+  if (!showAnalytics) return showKpi ? <TrafficMetrics nodes={nodes} group={group} region={region} standalone /> : null
   const columns = 2 + Number(showKpi) + Number(showBilling)
   return (
     <div className={cn("grid grid-cols-1 gap-3 md:grid-cols-2",
       columns === 4 && "xl:grid-cols-4",
       columns === 3 && "md:max-xl:[&>:first-child]:col-span-2 xl:grid-cols-3",
     )}>
-      {showKpi && <TrafficMetrics nodes={nodes} group={group} standalone={false} />}
+      {showKpi && <TrafficMetrics nodes={nodes} group={group} region={region} standalone={false} />}
       <GlobalNodes nodes={nodes} defaultMapStyle={mapStyle} onSelectNode={onSelectNode} />
-      <WeeklyTraffic />
-      {showBilling && <CostRanking nodes={allNodes} presetTags={presetTags} onOpenNode={onSelectNode} />}
+      <WeeklyTraffic region={region} />
+      {showBilling && <CostRanking nodes={costNodes} region={region} presetTags={presetTags} onOpenNode={onSelectNode} />}
     </div>
   )
 }

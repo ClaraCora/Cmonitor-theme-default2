@@ -15,6 +15,7 @@ import {
   type SimpleIcon,
 } from "simple-icons"
 
+import { WebsiteLink } from "@/components/WebsiteLink"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import { Meter } from "@/components/Meter"
@@ -424,9 +425,6 @@ export function NodeCard({
         "group relative min-w-0 cursor-pointer gap-0 p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-ring/70",
         !node.online && "opacity-90",
       )}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onOpen())}
     >
       {/* Card Header: Country + Name + Group + Top-Right Vibe Action Circle */}
       <div className="flex items-start justify-between gap-2.5">
@@ -434,7 +432,10 @@ export function NodeCard({
           <div className="flex min-w-0 items-center gap-2">
             <Country node={node} />
             <h3 className="truncate text-sm font-semibold tracking-tight text-foreground" title={node.name}>
-              {node.name}
+              <button type="button" onClick={e => { e.stopPropagation(); onOpen() }}
+                className="block max-w-full cursor-pointer truncate rounded-sm text-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+                {node.name}
+              </button>
             </h3>
             {node.group && (
               <span className="shrink-0 rounded-md bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
@@ -443,6 +444,7 @@ export function NodeCard({
             )}
           </div>
           <p className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+            <WebsiteLink node={node} />
             {node.os && <OsIcon os={node.os} />}
             <span className="truncate">
               {node.os
@@ -632,14 +634,13 @@ export function NodeCompactCard({
         "group min-w-0 cursor-pointer gap-2.5 p-3.5 transition-all hover:border-ring/70",
         !node.online && "opacity-85",
       )}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onOpen())}
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
           <Country node={node} />
-          <span className="truncate text-sm font-semibold">{node.name}</span>
+          <button type="button" title={node.name} onClick={e => { e.stopPropagation(); onOpen() }}
+            className="cursor-pointer truncate rounded-sm text-start text-sm font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">{node.name}</button>
+          <WebsiteLink node={node} />
         </div>
         <Status node={node} />
       </div>

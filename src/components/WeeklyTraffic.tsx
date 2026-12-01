@@ -4,13 +4,14 @@ import { Dialog } from "radix-ui"
 import { Card } from "@/components/ui/card"
 import { TrafficRankingContent } from "@/components/TrafficRanking"
 import { axisBytes, bytes } from "@/lib/format"
+import { regionName } from "@/lib/regions"
 import { useI18n } from "@/lib/i18n"
-import { readWeeklyTraffic, type TrafficDay } from "@/lib/weekly-traffic"
+import { readWeeklyTraffic, type TrafficDay, type TrafficWeek } from "@/lib/weekly-traffic"
 
 const refreshInterval = 5 * 60_000
 
 function useWeeklyTraffic() {
-  const [days, setDays] = useState<TrafficDay[] | null>(null)
+  const [week, setWeek] = useState<TrafficWeek | null>(null)
   const [error, setError] = useState(false)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
@@ -31,12 +32,12 @@ function useWeeklyTraffic() {
         if (!response.ok) throw new Error("Weekly traffic unavailable")
         const next = readWeeklyTraffic(await response.json())
         if (mounted) {
-          setDays(next)
+          setWeek(next)
           setError(false)
         }
       } catch {
         if (mounted) {
-          setDays(null)
+          setWeek(null)
           setError(true)
         }
       } finally {
@@ -54,12 +55,12 @@ function useWeeklyTraffic() {
       document.removeEventListener("visibilitychange", load)
     }
   }, [attempt])
-  return { days, error, retry: () => { setError(false); setAttempt(n => n + 1) } }
+  return { week, error, retry: () => { setError(false); setAttempt(n => n + 1) } }
 }
 
 const total = (day: TrafficDay) => (day.rx ?? 0) + (day.tx ?? 0)
 
-function WeekPlot({ days }: { days: TrafficDay[] }) {
+function WeekPlot({ days, scope }: { days: TrafficDay[]; scope: string }) {
   const { tr } = useI18n()
   const [selected, setSelected] = useState<string | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -107,7 +108,7 @@ function WeekPlot({ days }: { days: TrafficDay[] }) {
     </div>
     <p className="text-[10px] text-muted-foreground">{tr("选择日期查看前 10 名", "Select a day for its top 10")}{partial && tr(" · 部分记录缺失", " · Partial coverage")}</p>
     {day && <TrafficRankingContent title={tr("当日流量排行", "Daily traffic ranking")}
-      description={`${day.date} · ${detail(day)}`}
+      description={`${day.date} · ${scope} · ${detail(day)}`}
       rows={day.topNodes ?? []}
       empty={day.observed ? tr("暂无当日节点排行", "Daily rankings unavailable") : tr("当天没有流量记录", "No data for this day")}
       onCloseAutoFocus={event => { if (trigger.current?.isConnected) { event.preventDefault(); trigger.current.focus() } }}
@@ -115,9 +116,12 @@ function WeekPlot({ days }: { days: TrafficDay[] }) {
   </Dialog.Root>
 }
 
-export function WeeklyTraffic() {
-  const { tr } = useI18n()
-  const { days, error, retry } = useWeeklyTraffic()
+export function WeeklyTraffic({ region }: { region: string | null }) {
+  const { tr, lang } = useI18n()
+  const { week, error, retry } = useWeeklyTraffic()
+  const days = region === null ? week?.all : week?.regions.get(region)
+  const scope = region === null ? tr("全部公开节点", "All public nodes") :
+    tr(`${regionName(region, lang)} · 全部标签`, `${regionName(region, lang)} · All tags`)
   return <Card className="min-h-48 min-w-0 justify-between gap-2 p-3.5">
     <div className="flex items-center justify-between gap-2">
       <div className="flex min-w-0 items-center gap-1.5">
@@ -125,11 +129,11 @@ export function WeeklyTraffic() {
         <h3 className="truncate text-xs font-semibold">{tr("近 7 天流量", "7-day traffic")}</h3>
       </div>
       <span title={tr("按 Hub 当地时间统计最近 7 个完整自然日", "The last 7 completed days in the Hub’s time zone")}
-        className="text-[10px] text-muted-foreground">{tr("全部公开节点", "All public nodes")}</span>
+        className="min-w-0 truncate text-[10px] text-muted-foreground">{scope}</span>
     </div>
-    {days?.some(day => day.observed) ? <WeekPlot days={days} /> :
+    {days?.some(day => day.observed) ? <WeekPlot key={region === null ? "all" : "region:" + region} days={days} scope={scope} /> :
       <div role="status" className="my-auto rounded-lg bg-card-subtle px-3 py-5 text-center text-xs text-muted-foreground">
-        {days ? tr("近 7 天暂无流量记录", "No recorded traffic in the last 7 days") :
+        {week ? tr("近 7 天暂无流量记录", "No recorded traffic in the last 7 days") :
           error ? tr("暂时无法读取流量记录", "Traffic history unavailable") : tr("正在读取流量记录…", "Loading traffic history…")}
         {error && <button type="button" onClick={retry} className="ml-2 cursor-pointer rounded-sm font-medium text-primary underline focus-visible:outline-ring">{tr("重试", "Retry")}</button>}
       </div>}

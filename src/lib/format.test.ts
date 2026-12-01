@@ -3,6 +3,8 @@ import {
   RATE_FLOOR, rateAxis, sinceSeen, tickClock, timeTicks, uptime, windows, withGaps,
 } from "./format.ts"
 
+import { websiteHref } from "./website.ts"
+
 let failed = 0
 function eq(got: unknown, want: unknown, what: string) {
   const [a, b] = [JSON.stringify(got), JSON.stringify(want)]
@@ -10,6 +12,12 @@ function eq(got: unknown, want: unknown, what: string) {
     failed++
     console.error(`✗ ${what}\n    得到 ${a}\n    期望 ${b}`)
   }
+}
+
+eq(websiteHref("  https://provider.example/plans?a=1#plans  "), "https://provider.example/plans?a=1#plans", "官网保留路径与查询")
+eq(websiteHref("http://provider.example"), "http://provider.example/", "HTTP 网站也可访问")
+for (const invalid of [undefined, null, "", "  ", "/admin", "//foo.example", "javascript:alert(1)", "https://user:pw@example.org", "https://a b.example", "https://a\nb.example"]) {
+  eq(websiteHref(invalid), undefined, "无效或未提供的官网隐藏")
 }
 
 eq(bytes(0), "0 B", "bytes(0)")

@@ -1,5 +1,6 @@
 import { ArrowUpRight, CalendarClock, Coins, Gauge, TrendingUp } from "lucide-react"
 
+import { WebsiteLink } from "@/components/WebsiteLink"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import { Country, Expiry } from "@/components/NodeCard"
@@ -234,6 +235,7 @@ export function BillingView({
                   <div className="flex items-center gap-1.5">
                     <Country node={n} />
                     <span className="truncate font-semibold">{n.name}</span>
+                    <WebsiteLink node={n} />
                   </div>
                   <div className="tnum mt-0.5 text-[11px] text-muted-foreground">
                     {n.expires_at

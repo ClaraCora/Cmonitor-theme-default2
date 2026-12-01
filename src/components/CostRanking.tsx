@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card"
 import type { Node } from "@/lib/api"
 import { useI18n } from "@/lib/i18n"
 import { collectMonthlyPlans, formatMonthlyCny, monthlyRanking } from "@/lib/monthlyCost"
+import { regionName } from "@/lib/regions"
 import { useExchangeRates } from "@/lib/useExchangeRates"
 import { cn } from "@/lib/utils"
 
@@ -71,12 +72,14 @@ function PreviewList({ rows, empty }: { rows: RankedRows; empty: string }) {
   )
 }
 
-export function CostRanking({ nodes, presetTags, onOpenNode }: {
+export function CostRanking({ nodes, region, presetTags, onOpenNode }: {
   nodes: Node[]
+  region: string | null
   presetTags: string[]
   onOpenNode: (id: number) => void
 }) {
-  const { tr } = useI18n()
+  const { tr, lang } = useI18n()
+  const scope = region === null ? "" : regionName(region, lang)
   const [selection, setSelection] = useState<string | null>(null)
   const selected = selection !== null && presetTags.includes(selection) ? selection : null
   const plans = useMemo(() => collectMonthlyPlans(nodes), [nodes])
@@ -109,7 +112,7 @@ export function CostRanking({ nodes, presetTags, onOpenNode }: {
             <Wallet aria-hidden="true" className="size-3.5 shrink-0 text-[var(--vibe-blue)]" />
             {title}
           </h3>
-          <span className="shrink-0 text-[10px] text-muted-foreground">{tr("CNY / 月", "CNY / mo")}</span>
+          <span title={scope || undefined} className="min-w-0 truncate text-[10px] text-muted-foreground">{scope && scope + " · "}{tr("CNY / 月", "CNY / mo")}</span>
         </div>
         <div className="flex min-w-0 items-center justify-between gap-2">
           <div className="min-w-0">{filters}</div>
@@ -133,7 +136,7 @@ export function CostRanking({ nodes, presetTags, onOpenNode }: {
             <div className="min-w-0 flex-1">
               <Dialog.Title className="text-sm font-semibold">{title}</Dialog.Title>
               <Dialog.Description className="mt-0.5 text-xs text-muted-foreground">
-                {tr(`按套餐折算人民币月费，已计入 ${rows.length} 台`, `Monthly plan costs in CNY · ${rows.length} included`)}
+                {scope && scope + " · "}{tr(`按套餐折算人民币月费，已计入 ${rows.length} 台`, `Monthly plan costs in CNY · ${rows.length} included`)}
                 {omitted > 0 && ` · ${note}`}
                 {needsExchange && exchange.rates && ` · ${tr("汇率", "Rates")} ${exchange.rates.date}`}
               </Dialog.Description>

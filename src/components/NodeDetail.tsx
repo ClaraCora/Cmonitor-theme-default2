@@ -30,6 +30,7 @@ import {
   Server,
 } from "lucide-react"
 
+import { WebsiteLink } from "@/components/WebsiteLink"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -474,6 +475,7 @@ export function NodeDetail({
               <h2 className="truncate text-lg font-bold tracking-tight" title={node.name}>
                 {node.name}
               </h2>
+              <WebsiteLink node={node} />
               <Status node={node} />
               {node.group && <Badge variant="blue">{node.group}</Badge>}
               {node.agent_version && (

@@ -9,7 +9,7 @@ const zero = { expected_nodes: 2, observed_nodes: 2, rx: 0, tx: 0, top_nodes: []
 const partial = { expected_nodes: 2, observed_nodes: 1, rx: 1024, tx: 0, top_nodes: [node] }
 const all = [empty, zero, partial, empty, empty, empty, empty]
 
-const week = readWeeklyTraffic({ days, all })
+const { all: week } = readWeeklyTraffic({ days, all })
 assert.deepEqual([week[0].rx, week[1].rx, week[2].rx], [null, 0, 1024])
 assert.deepEqual([week[2].observed, week[2].expected, week[2].topNodes], [1, 2, [node]])
 assert.throws(() => readWeeklyTraffic({ days, all: [zero, ...all] }))
@@ -17,3 +17,17 @@ assert.throws(() => readWeeklyTraffic({ days: [...days.slice(0, 6), "2026-12-03"
 assert.throws(() => readWeeklyTraffic({ days, all: [{ ...empty, tx: 0 }, ...all.slice(1)] }))
 assert.throws(() => readWeeklyTraffic({ days, all: [{ ...partial, observed_nodes: 3 }, ...all.slice(1)] }))
 console.log("weekly traffic preserves missing and zero records, partial coverage, dates and daily rankings")
+
+const regional = readWeeklyTraffic({ days, all, regions: {
+  HK: all,
+  JP: [...all.slice(0, 2), { ...partial, rx: 20, top_nodes: [{ ...node, id: 4, rx: 20 }] }, ...all.slice(3)],
+  " jp ": all,
+  "": [zero, ...all.slice(1)],
+} })
+assert.equal(regional.regions.get("HK")?.[2].rx, 1024)
+assert.deepEqual(regional.regions.get("JP")?.[2], {
+  date: days[2], rx: 1044, tx: 0, observed: 2, expected: 4, topNodes: [node, { ...node, id: 4, rx: 20 }],
+})
+assert.equal(regional.regions.get("")?.[0].rx, 0, "unknown region and all nodes are distinct")
+assert.equal(regional.all[0].rx, null)
+assert.equal(regional.regions.has("US"), false)

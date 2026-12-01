@@ -15,6 +15,7 @@ import {
 
 import { BillingView } from "@/components/BillingView"
 import { NodeCard, NodeCompactCard } from "@/components/NodeCard"
+import { RegionFilter } from "@/components/RegionFilter"
 import { ServerTable } from "@/components/ServerTable"
 import { SettingsDrawer } from "@/components/SettingsDrawer"
 import { TrafficRanking } from "@/components/TrafficRanking"
@@ -26,6 +27,7 @@ import { defaultConfig, loadConfig, type ThemeConfig } from "@/lib/config"
 import { expiresIn, monthUsage, percent } from "@/lib/format"
 import { I18nProvider, useI18n } from "@/lib/i18n"
 import { hasTag, parsePresetTags, presetHistoryKey } from "@/lib/tags"
+import { regionCode, regionCounts } from "@/lib/regions"
 import { cn } from "@/lib/utils"
 
 type Me = {
@@ -165,6 +167,7 @@ function DashboardApp({
 
   // Workspace UI States
   const [group, setGroup] = useState<string | null>(null)
+  const [region, setRegion] = useState<string | null>(null)
   const [preset, setPreset] = useState<string | null>(null)
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all")
@@ -201,10 +204,12 @@ function DashboardApp({
   }, [closed, loadMe])
 
 
-  const sortedNodes = useMemo(
-    () => [...(nodes ?? [])].sort((a, b) => a.sort - b.sort || a.id - b.id),
-    [nodes],
-  )
+  const canSeeWebsites = me?.authed === true
+  const sortedNodes = useMemo(() => {
+    // Drop any signed-in links still in the live snapshot when the session changes.
+    const visible = (nodes ?? []).map(node => !canSeeWebsites && node.website ? { ...node, website: undefined } : node)
+    return visible.sort((a, b) => a.sort - b.sort || a.id - b.id)
+  }, [nodes, canSeeWebsites])
   const selectedNode = sortedNodes.find((n) => n.id === openNodeId)
 
   // Group tabs in exact operator node order
@@ -224,14 +229,29 @@ function DashboardApp({
     if (currentGroup !== group) setGroup(currentGroup)
   }, [currentGroup, group])
 
-  // The node list, traffic metrics and daily ranking share the active node filter.
-  const groupNodes = useMemo(
+  // Regions intersect with the active tag or group. Each control shows counts in the other dimension.
+  const taggedNodes = useMemo(
     () => {
       if (activePreset !== null) return sortedNodes.filter(n => hasTag(n.tags, activePreset))
       return currentGroup === null ? sortedNodes : sortedNodes.filter(n => (n.group ?? "") === currentGroup)
     },
     [sortedNodes, activePreset, currentGroup],
   )
+
+  const regionInventory = useMemo(() => regionCounts(sortedNodes), [sortedNodes])
+  const codes = useMemo(() => [...regionInventory.keys()].sort((a, b) => {
+    if (a === "" || b === "") return Number(a === "") - Number(b === "")
+    return regionInventory.get(b)! - regionInventory.get(a)! || a.localeCompare(b)
+  }), [regionInventory])
+  const currentRegion = region !== null && regionInventory.has(region) ? region : null
+  useEffect(() => {
+    if (nodes && region !== currentRegion) setRegion(null)
+  }, [nodes, region, currentRegion])
+  const regionalNodes = useMemo(() => currentRegion === null ? sortedNodes :
+    sortedNodes.filter(n => regionCode(n.country) === currentRegion), [sortedNodes, currentRegion])
+  const groupNodes = useMemo(() => currentRegion === null ? taggedNodes :
+    taggedNodes.filter(n => regionCode(n.country) === currentRegion), [taggedNodes, currentRegion])
+  const scopedCounts = useMemo(() => regionCounts(taggedNodes), [taggedNodes])
 
   // Further filtered & sorted nodes for the Node List / Table
   const displayedNodes = useMemo(() => {
@@ -343,9 +363,9 @@ function DashboardApp({
   }
 
   const groupTabs = [
-    [null, tr("全部节点", "All Nodes"), sortedNodes.length] as const,
-    ...groups.map((g) => [g, g, sortedNodes.filter((n) => n.group === g).length] as const),
-    ...(groups.length && ungroupedCount ? [["", tr("未分组", "Ungrouped"), ungroupedCount] as const] : []),
+    [null, tr("全部节点", "All Nodes"), regionalNodes.length] as const,
+    ...groups.map((g) => [g, g, regionalNodes.filter((n) => n.group === g).length] as const),
+    ...(groups.length && ungroupedCount ? [["", tr("未分组", "Ungrouped"), regionalNodes.filter(n => !n.group).length] as const] : []),
   ]
 
   const gridColsClass =
@@ -416,55 +436,59 @@ function DashboardApp({
           </div>
         ) : (
           <>
-            {/* Group Tabs Row (when operator configured groups) */}
-            {(presetTags.length > 0 || groups.length > 0) && (
-              <div
-                role="group"
-                aria-label={tr("节点筛选", "Node filters")}
-                className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5"
-              >
-                {presetTags.map(tag => (
-                  <Button key={presetHistoryKey(tag)} size="sm"
-                    aria-pressed={activePreset === tag}
-                    variant={activePreset === tag ? "default" : "outline"}
-                    className="shrink-0 rounded-xl"
-                    onClick={() => { setGroup(null); setPreset(activePreset === tag ? null : tag) }}>
-                    <Tag aria-hidden="true" className="size-3.5" />
-                    {tag}
-                    <span className={cn("tnum rounded-full px-1.5 text-[11px]",
-                      activePreset === tag ? "bg-white/20 text-primary-foreground" : "bg-secondary text-muted-foreground")}>
-                      {sortedNodes.filter(n => hasTag(n.tags, tag)).length}
-                    </span>
-                  </Button>
-                ))}
-                {groupTabs.map(([value, label, count]) => (
-                  <Button
-                    key={value === null ? "*" : `=${value}`}
-                    aria-pressed={activePreset === null && currentGroup === value}
-                    size="sm"
-                    variant={activePreset === null && currentGroup === value ? "default" : "outline"}
-                    className="shrink-0 rounded-xl"
-                    onClick={() => { setPreset(null); setGroup(value) }}
-                  >
-                    {label}
-                    <span
-                      className={cn(
-                        "tnum rounded-full px-1.5 py-0.2 text-[11px]",
-                        activePreset === null && currentGroup === value
-                          ? "bg-white/20 text-primary-foreground"
-                          : "bg-secondary text-muted-foreground",
-                      )}
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+              {(presetTags.length > 0 || groups.length > 0) && (
+                <div
+                  role="group"
+                  aria-label={tr("节点筛选", "Node filters")}
+                  className="flex max-w-full min-w-0 items-center gap-1.5 overflow-x-auto py-0.5"
+                >
+                  {presetTags.map(tag => (
+                    <Button key={presetHistoryKey(tag)} size="sm"
+                      aria-pressed={activePreset === tag}
+                      variant={activePreset === tag ? "default" : "outline"}
+                      className="shrink-0 rounded-xl"
+                      onClick={() => { setGroup(null); setPreset(activePreset === tag ? null : tag) }}>
+                      <Tag aria-hidden="true" className="size-3.5" />
+                      {tag}
+                      <span className={cn("tnum rounded-full px-1.5 text-[11px]",
+                        activePreset === tag ? "bg-white/20 text-primary-foreground" : "bg-secondary text-muted-foreground")}>
+                        {regionalNodes.filter(n => hasTag(n.tags, tag)).length}
+                      </span>
+                    </Button>
+                  ))}
+                  {groupTabs.map(([value, label, count]) => (
+                    <Button
+                      key={value === null ? "*" : `=${value}`}
+                      aria-pressed={activePreset === null && currentGroup === value}
+                      size="sm"
+                      variant={activePreset === null && currentGroup === value ? "default" : "outline"}
+                      className="shrink-0 rounded-xl"
+                      onClick={() => { setPreset(null); setGroup(value) }}
                     >
-                      {count}
-                    </span>
-                  </Button>
-                ))}
-              </div>
-            )}
+                      {label}
+                      <span
+                        className={cn(
+                          "tnum rounded-full px-1.5 py-0.2 text-[11px]",
+                          activePreset === null && currentGroup === value
+                            ? "bg-white/20 text-primary-foreground"
+                            : "bg-secondary text-muted-foreground",
+                        )}
+                      >
+                        {count}
+                      </span>
+                    </Button>
+                  ))}
+                </div>
+              )}
+              <RegionFilter codes={codes} counts={scopedCounts} total={taggedNodes.length}
+                selected={currentRegion} onSelect={setRegion} />
+            </div>
 
             <Summary
               nodes={groupNodes}
-              allNodes={sortedNodes}
+              costNodes={regionalNodes}
+              region={currentRegion}
               presetTags={presetTags}
               showBilling={config.show_billing}
               group={activePreset === null ? currentGroup : presetHistoryKey(activePreset)}
@@ -609,6 +633,7 @@ function DashboardApp({
                     onClick={() => {
                       setPreset(null)
                       setGroup(null)
+                      setRegion(null)
                       setSearch("")
                       setStatusFilter("all")
                     }}

@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { ArrowDown, ArrowUp, ArrowUpRight, ChevronDown, ChevronRight, Radio } from "lucide-react"
 
+import { WebsiteLink } from "@/components/WebsiteLink"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import { Country, deployed, Expiry, OsIcon, PingHealthBadge } from "@/components/NodeCard"
@@ -100,6 +101,7 @@ function TableRowItem({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="max-w-[180px] truncate font-semibold text-foreground">{node.name}</span>
+                <WebsiteLink node={node} />
                 {node.group && (
                   <span className="hidden rounded bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground sm:inline">
                     {node.group}

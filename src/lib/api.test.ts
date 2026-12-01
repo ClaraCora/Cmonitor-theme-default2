@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import assert from "node:assert/strict"
-import { api, groupsOf, safeNodes, sample, speedHistory, summarizePing, summarizeLivePings, setHistoryPresets, type Node } from "./api.ts"
+import { api, groupsOf, safeNodes, sample, selectedSpeedHistory, speedHistory, summarizePing, summarizeLivePings, setHistoryPresets, type Node } from "./api.ts"
 
 const node = { id: 1, metrics: { uptime: 100, cpu: 1, load: [0.1, 0.2, 0.3],
   mem_total: 1024, mem_used: 512, swap_total: 0, swap_used: 0, disk_total: 2048, disk_used: 1024,
@@ -129,3 +129,10 @@ assert.equal(speedHistory.get(presetHistoryKey("CC"))?.at(-1)?.rx, 15)
 assert.equal(speedHistory.get(presetHistoryKey("游走"))?.at(-1)?.rx, 13)
 assert.equal(speedHistory.get(null)?.at(-1)?.rx, 15)
 console.log("public live frames, probe samples and tagged histories passed")
+
+const jp = { ...live("亚洲", 4), id: 81 }
+const hk = { ...live("亚洲", 12), id: 82 }
+sample([jp, hk])
+sample([jp, hk, { ...live("亚洲", 3), id: 83 }])
+assert.deepEqual(selectedSpeedHistory([jp, { id: 83 }]).map(s => s.rx), [4, 7])
+assert.deepEqual(selectedSpeedHistory([]), [])
