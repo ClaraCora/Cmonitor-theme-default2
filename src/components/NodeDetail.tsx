@@ -195,7 +195,7 @@ export function NodeDetail({
   const [zoom, setZoom] = useState<[number, number] | null>(null)
 
   useEffect(() => {
-    let active = true
+    const controller = new AbortController()
     // oxlint-disable-next-line react/set-state-in-effect
     setData(null)
     // oxlint-disable-next-line react/set-state-in-effect
@@ -205,19 +205,19 @@ export function NodeDetail({
     const points = Math.round(globalThis.innerWidth * (globalThis.devicePixelRatio || 1))
     const series = tab === "latency" ? "ping" : "metrics"
     api<{ metrics: Point[]; ping: PingPoint[]; step?: number; probes: Probes; loss?: Loss }>(
-      `/nodes/${node.id}/metrics?hours=${hours}&points=${points}&series=${series}`,
+      `/nodes/${node.id}/metrics?hours=${hours}&points=${points}&series=${series}`, {signal: controller.signal},
     )
       .then((next) => {
-        if (active) setData(next)
+        if (!controller.signal.aborted) setData(next)
       })
       .catch((e: Error) => {
-        if (active) {
+        if (!controller.signal.aborted) {
           setFailed(e.message)
           setData({ metrics: [], ping: [], probes: {} })
         }
       })
     return () => {
-      active = false
+      controller.abort()
     }
   }, [node.id, hours, tab, attempt])
 

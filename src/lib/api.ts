@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { decodeFrame, nextSnapshot, type Snapshot } from "./live.ts"
+import { parseTags, presetHistoryKey } from "./tags.ts"
 
 export type Metrics = {
   uptime: number
@@ -21,7 +23,27 @@ export type Metrics = {
   procs: number
 }
 
+export type LivePing = {
+  id: number
+  name: string
+  /** Negative means timeout; null means this Hub session has not received a result yet. */
+  latency: number | null
+  status?: "pending" | "ok" | "failed" | "stale"
+  interval_sec?: number
+  last_latency?: number | null
+  reason?: "dns_timeout" | "dns_error" | "tcp_timeout" | null
+  updated_at: number | null
+  /** Up to 20 recent readings; a negative value is a lost probe. */
+  samples?: number[]
+}
+
 export type Node = {
+  tags?: string
+  traffic_incomplete?: boolean
+  valuation_at?: number
+  expires_at_epoch?: number | null
+  permanent?: boolean
+  pings?: LivePing[]
   id: number
   name: string
   sort: number
@@ -98,21 +120,24 @@ async function failure(res: Response): Promise<ApiError> {
 }
 
 const TIMEOUT = 20_000
-const RETRIES = 6
+const RETRIES = 1
 
-export async function api<T>(path: string): Promise<T> {
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
-      const res = await fetch(`/api${path}`, { signal: AbortSignal.timeout(TIMEOUT) })
+      const deadline = AbortSignal.timeout(TIMEOUT)
+      const signal = init.signal ? AbortSignal.any([init.signal, deadline]) : deadline
+      const res = await fetch(`/api${path}`, { ...init, signal })
       if (!res.ok) throw await failure(res)
       if (res.status === 204) return undefined as T
       return await res.json().catch((e) => {
         throw e instanceof SyntaxError ? new ApiError(res.status, "收到的不是状态数据，稍后再试") : e
       })
     } catch (e) {
+      if (init.signal?.aborted) throw init.signal.reason
       if (e instanceof ApiError) throw e
       const timedOut = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")
-      if (!timedOut || attempt === RETRIES) {
+      if (!timedOut || attempt === RETRIES || (init.method && init.method !== "GET")) {
         throw new ApiError(0, "网络连接失败，稍后再试")
       }
     }
@@ -123,6 +148,12 @@ const KEEP = 60
 export const speedHistory = new Map<string | null, { rx: number; tx: number }[]>()
 export const nodeSpeedHistory = new Map<number, { rx: number; tx: number; cpu: number }[]>()
 export const fleetStatsHistory = new Map<string | null, { onlineRatio: number; avgCpu: number; maxCpu: number; memPct: number }[]>()
+
+let historyPresets = new Set<string>()
+
+export function setHistoryPresets(presets: string[]) {
+  historyPresets = new Set([...new Set(presets)].slice(0, 12))
+}
 
 export function sample(nodes: Node[]) {
   const totals = new Map<string | null, { rx: number; tx: number }>()
@@ -140,7 +171,13 @@ export function sample(nodes: Node[]) {
     if (nodeSeries.length > 30) nodeSeries.shift()
     nodeSpeedHistory.set(n.id, nodeSeries)
 
-    for (const key of [null, n.group ?? ""]) {
+    const keys = new Set<string | null>([null, n.group ?? ""])
+    if (historyPresets.size) {
+      for (const { text } of parseTags(n.tags)) {
+        if (historyPresets.has(text)) keys.add(presetHistoryKey(text))
+      }
+    }
+    for (const key of keys) {
       const total = totals.get(key) ?? { rx: 0, tx: 0 }
       const b = buckets.get(key) ?? { total: 0, online: 0, cpuSum: 0, maxCpu: 0, memUsed: 0, memTotal: 0 }
       b.total += 1
@@ -194,119 +231,119 @@ export function safeNodes(nodes: Node[]): Node[] {
   })
 }
 
-const GZIP = typeof DecompressionStream === "function" ? "?gzip" : ""
-
-const frameText = (data: string | Blob) =>
-  typeof data === "string" ? data : new Response(data.stream().pipeThrough(new DecompressionStream("gzip"))).text()
-
 export function useNodes() {
   const [nodes, setNodes] = useState<Node[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Set when the hub answers 401: the status page has been closed to anonymous
+  // callers since this tab loaded. The hub also ends the stream, so this surfaces
+  // on the fallback fetch the reconnect starts; a close allows a client to
+  // re-query its state but cannot compel it.
   const [closed, setClosed] = useState(false)
 
   useEffect(() => {
     let socket: WebSocket | null = null
-    let poll: ReturnType<typeof setInterval> | null = null
-    let retry: ReturnType<typeof setTimeout> | null = null
-    let silent: ReturnType<typeof setTimeout> | null = null
-
-    let gap = false
+    let request: AbortController | null = null
+    let retry: ReturnType<typeof setTimeout> | undefined
+    let timer: ReturnType<typeof setInterval> | undefined
+    let lastFrame = 0
+    let lastPoll = 0
+    let streaming = false
+    let running = false
     const receive = (list: Node[]) => {
-      const safe = safeNodes(list)
-      if (gap) {
-        speedHistory.clear()
-        nodeSpeedHistory.clear()
-        fleetStatsHistory.clear()
-      }
-      gap = false
+      const safe = safeNodes(list.filter((n) => n.public !== false))
       sample(safe)
       setNodes(safe)
       setError(null)
       setClosed(false)
     }
-
-    let epoch = 0
-    const fetchOnce = () => {
-      const started = epoch
-      return api<{ nodes: Node[] }>("/nodes")
+    const poll = () => {
+      if (!running || streaming || request) return
+      lastPoll = Date.now()
+      const current = new AbortController()
+      request = current
+      api<{ nodes: Node[] }>("/nodes?view=public", { signal: current.signal })
         .then((d) => {
-          if (started === epoch) receive(d.nodes)
+          if (request !== current || !Array.isArray(d.nodes)) return
+          receive(d.nodes)
         })
         .catch((e: Error) => {
-          if (started !== epoch) return
-          if (e instanceof ApiError && e.status === 0 && socket?.readyState === WebSocket.OPEN) return
-          setError(e.message)
-          if (e instanceof ApiError && e.status === 401) setClosed(true)
+          if (request !== current) return
+          setError(e.message || "无法获取最新状态")
+          if (e instanceof ApiError && e.status === 401) {
+            setClosed(true)
+            setNodes(null)
+          }
         })
+        .finally(() => { if (request === current) request = null })
     }
-
-    const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/ws${GZIP}`
-    const connect = () => {
-      let opened: WebSocket
-      try {
-        opened = new WebSocket(url)
-      } catch {
-        poll ??= setInterval(fetchOnce, 5000)
-        return
-      }
-      socket = opened
-      const watch = () => {
-        if (silent) clearTimeout(silent)
-        silent = setTimeout(() => {
-          setError("实时数据中断，正在重新连接")
-          resume()
-        }, 10_000)
-      }
-      watch()
-      let decoded = Promise.resolve()
-      opened.onmessage = (event) => {
-        decoded = decoded
-          .then(async () => {
-            const nodes = JSON.parse(await frameText(event.data)).nodes
-            if (opened.readyState !== WebSocket.OPEN) return
-            watch()
-            receive(nodes)
-            if (poll) {
-              clearInterval(poll)
-              poll = null
-            }
-          })
-          .catch((e) => console.warn("live frame dropped:", e))
-      }
-      opened.onerror = () => opened.close()
-      opened.onclose = () => {
-        if (silent) clearTimeout(silent)
-        poll ??= setInterval(fetchOnce, 5000)
-        retry = setTimeout(connect, 5000)
-      }
+    const abortPoll = () => {
+      request?.abort()
+      request = null
     }
-
-    const pause = () => {
-      epoch++
-      if (socket) {
-        socket.onclose = null
-        socket.close()
-        socket = null
-      }
-      if (poll) clearInterval(poll)
-      if (retry) clearTimeout(retry)
-      if (silent) clearTimeout(silent)
-      poll = retry = silent = null
+    const disconnect = () => {
+      const old = socket
+      socket = null
+      streaming = false
+      old?.close()
     }
-    const resume = () => {
-      pause()
-      gap = true
-      fetchOnce()
+    const recover = () => {
+      // Mark the last readings as stale until the fallback or a fresh stream confirms them.
+      if (streaming) setError("实时数据中断，正在重新连接")
+      disconnect()
+      poll()
+      clearTimeout(retry)
+      retry = setTimeout(connect, 5000)
+    }
+    function connect() {
+      if (!running || socket) return
+      const scheme = location.protocol === "https:" ? "wss" : "ws"
+      const query = "view=public&format=delta-v1" + (typeof DecompressionStream === "function" ? "&gzip=1" : "")
+      try { socket = new WebSocket(`${scheme}://${location.host}/api/ws?${query}`) } catch { recover(); return }
+      const current = socket
+      current.binaryType = "arraybuffer"
+      lastFrame = Date.now()
+      lastPoll = lastFrame
+      let base: Snapshot | null = null
+      let pending = Promise.resolve()
+      current.onmessage = (event) => {
+        // Binary frames decompress asynchronously. Keep wire order and discard
+        // queued work from a socket that was hidden, timed out or superseded.
+        pending = pending.then(async () => {
+          if (socket !== current) return
+          const frame = await decodeFrame(event.data)
+          if (socket !== current) return
+          base = nextSnapshot(base, frame)
+          lastFrame = Date.now()
+          streaming = true
+          abortPoll()
+          receive(base.nodes)
+        }).catch(() => { if (socket === current) recover() })
+      }
+      current.onclose = current.onerror = () => { if (socket === current) recover() }
+    }
+    const stop = () => {
+      running = false
+      clearTimeout(retry)
+      clearInterval(timer)
+      abortPoll()
+      disconnect()
+    }
+    const start = () => {
+      if (running || document.hidden) return
+      running = true
+      speedHistory.clear()
+      nodeSpeedHistory.clear()
+      fleetStatsHistory.clear()
       connect()
+      timer = setInterval(() => {
+        if (socket && Date.now() - lastFrame >= 10_000) recover()
+        else if (!streaming && Date.now() - lastPoll >= 5000) poll()
+      }, 1000)
     }
-    const visibility = () => (document.hidden ? pause() : resume())
+    const visibility = () => { if (document.hidden) stop(); else start() }
     document.addEventListener("visibilitychange", visibility)
-    resume()
-
-    return () => {
-      document.removeEventListener("visibilitychange", visibility)
-      pause()
-    }
+    start()
+    return () => { document.removeEventListener("visibilitychange", visibility); stop() }
   }, [])
 
   return { nodes, error, closed }
@@ -523,18 +560,40 @@ export function summarizePing(raw: unknown): NodePingSummary {
   }
 }
 
-export const pingSummaryCache = new Map<number, NodePingSummary>()
+// Cmonitor includes the recent samples in its public stream. Reuse the same
+// probe summary on metric-only deltas, which leave the pings array untouched.
+const liveSummaries = new WeakMap<LivePing[], NodePingSummary>()
+
+export function summarizeLivePings(pings: LivePing[]): NodePingSummary {
+  const existing = liveSummaries.get(pings)
+  if (existing) return existing
+  const probes: Record<string, string> = {}
+  const rows: { task_id: number; ts: number; latency: number | null }[] = []
+  for (const p of pings) {
+    if (!Number.isSafeInteger(p.id) || p.status === "pending" || p.status === "stale") continue
+    probes[p.id] = p.name
+    const values = p.samples?.length ? p.samples : p.latency === null ? [] : [p.latency]
+    values.forEach((latency, ts) => {
+      // The Agent uses -1 for a timed out TCP probe and lower codes for DNS errors.
+      if (Number.isFinite(latency) && latency >= -1) rows.push({task_id: p.id, ts, latency})
+    })
+  }
+  const summary = summarizePing({ probes, ping: rows })
+  if (pings.length && !summary.probes.length) summary.error = true
+  liveSummaries.set(pings, summary)
+  return summary
+}
 
 /**
  * Periodically fetches and caches lightweight 1-hour ping trend summaries (`series=ping`)
  * for deployed nodes when `enabled` is true.
  */
 export function usePingSummaries(nodes: Node[] | null, enabled: boolean): Map<number, NodePingSummary> {
-  const [summaries, setSummaries] = useState<Map<number, NodePingSummary>>(() => new Map(pingSummaryCache))
+  const [summaries, setSummaries] = useState<Map<number, NodePingSummary>>(() => new Map())
 
   const nodeKey = nodes
     ? nodes
-        .filter((n) => n.cpu_cores > 0 || n.mem_total > 0)
+        .filter((n) => !Array.isArray(n.pings) && (n.cpu_cores > 0 || n.mem_total > 0))
         .map((n) => n.id)
         .join(",")
     : ""
@@ -545,7 +604,12 @@ export function usePingSummaries(nodes: Node[] | null, enabled: boolean): Map<nu
     let active = true
     const ids = nodeKey.split(",").map(Number).filter(Boolean)
 
+    let busy = false
+    const controller = new AbortController()
+    const pingSummaryCache = new Map<number, NodePingSummary>()
     const fetchAll = async () => {
+      if (busy || document.hidden) return
+      busy = true
       const queue = [...ids]
       const concurrency = Math.min(4, queue.length)
       const workers = Array.from({ length: concurrency }, async () => {
@@ -553,7 +617,7 @@ export function usePingSummaries(nodes: Node[] | null, enabled: boolean): Map<nu
           const id = queue.shift()
           if (!id) break
           try {
-            const raw = await api<unknown>(`/nodes/${id}/metrics?hours=1&points=60&series=ping`)
+            const raw = await api<unknown>(`/nodes/${id}/metrics?hours=1&points=60&series=ping`, { signal: controller.signal })
             if (!active) return
             const summary = summarizePing(raw)
             pingSummaryCache.set(id, summary)
@@ -577,6 +641,7 @@ export function usePingSummaries(nodes: Node[] | null, enabled: boolean): Map<nu
         }
       })
       await Promise.all(workers)
+      busy = false
       if (active) {
         setSummaries(new Map(pingSummaryCache))
       }
@@ -594,11 +659,19 @@ export function usePingSummaries(nodes: Node[] | null, enabled: boolean): Map<nu
 
     return () => {
       active = false
+      controller.abort()
       clearInterval(timer)
       document.removeEventListener("visibilitychange", onVisible)
     }
   }, [enabled, nodeKey])
 
-  return summaries
+  return useMemo(() => {
+    const result = new Map<number, NodePingSummary>()
+    if (enabled) for (const n of nodes ?? []) {
+      const summary = Array.isArray(n.pings) ? summarizeLivePings(n.pings) : summaries.get(n.id)
+      if (summary) result.set(n.id, summary)
+    }
+    return result
+  }, [enabled, nodes, summaries])
 }
 

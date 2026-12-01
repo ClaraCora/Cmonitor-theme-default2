@@ -1,10 +1,11 @@
 {
-  "name": "Vibe",
-  "short": "vibe",
+  "name": "Vibe · Cmonitor",
+  "short": "vibe-clara",
   "description": "高密度多维度趋势矩阵探针监控主题",
-  "version": "1.0.1",
-  "author": "jeannnz",
-  "url": "https://github.com/jeannnz/monitor-theme-vibe",
+  "version": "1.0.2",
+  "author": "jeannnz · ClaraCora",
+  "url": "https://github.com/ClaraCora/Cmonitor-theme-default2",
+  "min_hub_version": "1.11.0",
   "config": [
     {
       "type": "title",
@@ -100,9 +101,9 @@
     {
       "key": "show_analytics",
       "type": "boolean",
-      "label": "显示全球节点与集群状态",
+      "label": "显示全球节点与近 7 天流量",
       "default": true,
-      "help": "展示 3D 全球节点分布与集群状态（健康度表盘 + 内存/硬盘/流量品字水位）"
+      "help": "展示全球节点分布和最近 7 个完整自然日的公开节点流量"
     },
     {
       "key": "map_style",

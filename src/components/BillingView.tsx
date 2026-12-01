@@ -50,6 +50,7 @@ export function BillingView({
   const withExpiry = [...nodes]
     .filter((n) => expiresIn(n) !== null)
     .sort((a, b) => (expiresIn(a) ?? 99999) - (expiresIn(b) ?? 99999))
+  const permanentCount = nodes.filter((n) => n.permanent !== false && expiresIn(n) === null).length
 
   // 3. Traffic Quota Leaderboard
   const byTraffic = [...nodes].sort((a, b) => monthUsage(b) - monthUsage(a))
@@ -127,8 +128,8 @@ export function BillingView({
             </Badge>
             <span>
               {tr(
-                `${nodes.filter((n) => expiresIn(n) === null).length} 长期`,
-                `${nodes.filter((n) => expiresIn(n) === null).length} Permanent`,
+                `${permanentCount} 长期`,
+                `${permanentCount} Permanent`,
               )}
             </span>
           </div>

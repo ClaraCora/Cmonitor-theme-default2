@@ -6,26 +6,15 @@ import {
   ArrowUpRight,
   Cpu,
   Globe,
-  ShieldCheck,
   Zap,
 } from "lucide-react"
 
+import { WeeklyTraffic } from "@/components/WeeklyTraffic"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
-import {
-  VibeHalfGauge,
-  VibeSparkline,
-  VibeTickRing,
-  VibeWorldMap,
-} from "@/components/VibeCharts"
+import { VibeSparkline, VibeWorldMap } from "@/components/VibeCharts"
 import { fleetStatsHistory, groupsOf, speedHistory, type Node } from "@/lib/api"
-import {
-  bytes,
-  computeFleetHealth,
-  monthUsage,
-  percent,
-  rate,
-} from "@/lib/format"
+import { bytes, rate } from "@/lib/format"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
@@ -248,7 +237,7 @@ export function VibeKpiQuad({
 }
 
 /* ============================================================================
- * 2. Right Half: Global Nodes + Cluster Status (品字形 3-State Pyramid)
+ * 2. Right Half: Global Nodes + Weekly Traffic
  * ============================================================================ */
 export function VibeAnalyticsBento({
   nodes,
@@ -261,7 +250,7 @@ export function VibeAnalyticsBento({
   className?: string
   onSelectNode?: (id: number) => void
 }) {
-  const { lang, tr } = useI18n()
+  const { tr } = useI18n()
   const [mapMode, setMapMode] = useState<"globe" | "dotted">(defaultMapStyle)
 
   // 1. Global Reach metrics
@@ -269,89 +258,6 @@ export function VibeAnalyticsBento({
   const groups = groupsOf(nodes)
   const onlineCount = nodes.filter((n) => n.online).length
   const onlinePct = nodes.length > 0 ? (onlineCount / nodes.length) * 100 : 100
-
-  // 2. Simultaneous 3-Resource Watermarks (内存 / 硬盘 / 流量)
-  const onlineNodes = nodes.filter((n) => n.online && n.metrics)
-  const totalMem = nodes.reduce((s, n) => s + n.mem_total, 0)
-  const usedMem = onlineNodes.reduce((s, n) => s + n.metrics!.mem_used, 0)
-  const totalDisk = nodes.reduce((s, n) => s + n.disk_total, 0)
-  const usedDisk = onlineNodes.reduce((s, n) => s + n.metrics!.disk_used, 0)
-  const cappedNodes = nodes.filter((n) => n.traffic_limit > 0)
-  const totalQuota = cappedNodes.reduce((s, n) => s + n.traffic_limit, 0)
-  const usedQuota = cappedNodes.reduce((s, n) => s + monthUsage(n), 0)
-  const totalMonthAll = nodes.reduce((s, n) => s + monthUsage(n), 0)
-
-  const memPct = percent(usedMem, totalMem)
-  const diskPct = percent(usedDisk, totalDisk)
-  const quotaPct = totalQuota > 0 ? percent(usedQuota, totalQuota) : 0
-
-  // 3. Comprehensive Cluster Load Health (CPU + RAM + Disk + Traffic)
-  const health = computeFleetHealth(nodes, lang)
-
-  const resourceItems = [
-    {
-      key: "mem",
-      title: tr("内存", "RAM"),
-      pct: memPct,
-      ringLabel: `${memPct.toFixed(0)}%`,
-      tone: "cyan" as const,
-      detail: `${bytes(usedMem)} / ${bytes(totalMem)} (${memPct.toFixed(1)}%)`,
-      tooltipPos: "left-1/2 -translate-x-1/2",
-    },
-    {
-      key: "disk",
-      title: tr("硬盘", "Disk"),
-      pct: diskPct,
-      ringLabel: `${diskPct.toFixed(0)}%`,
-      tone: "teal" as const,
-      detail: `${bytes(usedDisk)} / ${bytes(totalDisk)} (${diskPct.toFixed(1)}%)`,
-      tooltipPos: "left-1/2 -translate-x-1/2",
-    },
-    {
-      key: "traffic",
-      title: tr("流量", "Traffic"),
-      pct: totalQuota > 0 ? quotaPct : 45,
-      ringLabel: totalQuota > 0 ? `${quotaPct.toFixed(0)}%` : "∞",
-      tone: "blue" as const,
-      detail:
-        totalQuota > 0
-          ? `${bytes(usedQuota)} / ${bytes(totalQuota)} (${quotaPct.toFixed(1)}%)`
-          : `${bytes(totalMonthAll)} / ∞`,
-      tooltipPos: "right-0",
-    },
-  ] as const
-
-  const renderResourceRing = (item: (typeof resourceItems)[number]) => (
-    <div
-      key={item.key}
-      tabIndex={0}
-      className="group relative flex cursor-default flex-col items-center rounded-xl px-2.5 py-1 outline-none transition-colors hover:bg-card-subtle/85 focus-visible:bg-card-subtle/85"
-    >
-      {/* Hover-Only Top Tag (鼠标悬浮在对应子模块上方时才显示标签) */}
-      <div
-        role="tooltip"
-        className={cn(
-          "pointer-events-none invisible absolute bottom-full z-30 mb-1.5 whitespace-nowrap rounded-lg border border-white/10 bg-slate-900/95 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 shadow-lg backdrop-blur-xs transition-all duration-150 group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100 dark:bg-slate-800/95",
-          item.tooltipPos,
-        )}
-      >
-        <span className="font-semibold text-[var(--vibe-cyan)]">{item.title}</span>
-        <span className="mx-1.5 opacity-50">·</span>
-        <span className="tnum">{item.detail}</span>
-      </div>
-
-      <VibeTickRing
-        percent={item.pct}
-        label={item.ringLabel}
-        size={62}
-        ticks={44}
-        tone={item.tone}
-      />
-      <span className="mt-1 text-[11px] font-medium leading-none text-muted-foreground transition-colors group-hover:text-foreground">
-        {item.title}
-      </span>
-    </div>
-  )
 
   return (
     <div className={cn("grid grid-cols-1 gap-3 md:grid-cols-2", className)}>
@@ -442,71 +348,7 @@ export function VibeAnalyticsBento({
         )}
       </Card>
 
-      {/* Panel 2: 集群状态 (Left: Cluster Load Health Gauge; Right: 品字形 Dense Rings with Hover Tags) */}
-      <Card className="justify-between gap-1.5 p-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <ShieldCheck className="size-3.5 shrink-0 text-[var(--vibe-blue)]" />
-            <h3 className="truncate text-xs font-semibold">
-              {tr("集群状态", "Cluster Status")}
-            </h3>
-          </div>
-          {health.busyNodes > 0 && (
-            <span className="tnum shrink-0 rounded-full bg-amber-500/12 px-2 py-0.2 text-[10px] font-medium text-amber-600 dark:text-amber-300">
-              {tr(`${health.busyNodes} 高载`, `${health.busyNodes} Busy`)}
-            </span>
-          )}
-        </div>
-
-        {/* Body: Left = Comprehensive Cluster Load Health; Right = 品字形 (1-Over-2) Dense Tick Rings */}
-        <div className="my-auto grid grid-cols-[118px_minmax(0,1fr)] items-center gap-2">
-          {/* Left Column: Comprehensive Cluster Load Health Gauge (CPU + RAM + Disk + Traffic) */}
-          <div
-            tabIndex={0}
-            className="group relative flex h-full cursor-default flex-col items-center justify-center rounded-xl bg-card-subtle/60 px-2 py-2 outline-none transition-colors hover:bg-card-subtle"
-          >
-            {/* Hover Tag showing 4-dimension load synthesis */}
-            <div
-              role="tooltip"
-              className="pointer-events-none invisible absolute bottom-full left-0 z-30 mb-1.5 whitespace-nowrap rounded-lg border border-white/10 bg-slate-900/95 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 shadow-lg backdrop-blur-xs transition-all duration-150 group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100 dark:bg-slate-800/95"
-            >
-              <span className="tnum">
-                CPU {health.cpuLoad.toFixed(0)}% · {tr("内存", "RAM")} {health.memLoad.toFixed(0)}% ·{" "}
-                {tr("硬盘", "Disk")} {health.diskLoad.toFixed(0)}% · {tr("流量", "Traffic")}{" "}
-                {health.trafficLoad !== null ? `${health.trafficLoad.toFixed(0)}%` : "∞"}
-              </span>
-            </div>
-
-            <VibeHalfGauge
-              score={health.score}
-              statusLabel={health.statusLabel}
-              statusTone={health.statusTone}
-              compact
-            />
-            <div className="mt-1.5 text-center leading-tight">
-              <div className="text-[11px] font-semibold text-foreground">
-                {tr("集群负载", "Cluster Load")}
-              </div>
-              <div className="tnum mt-0.5 text-[10px] text-muted-foreground">
-                {tr("综合", "Composite")} {health.compositeLoad.toFixed(0)}%
-              </div>
-            </div>
-          </div>
-
-          {/* Right Column: 品字形 (1 Top Centered: 内存; 2 Bottom Side-by-Side: 硬盘 + 流量) */}
-          <div className="flex flex-col items-center justify-center">
-            {/* Top Apex: 内存 */}
-            <div className="flex justify-center">
-              {renderResourceRing(resourceItems[0])}
-            </div>
-            {/* Bottom Base: 硬盘 + 流量 */}
-            <div className="-mt-1 grid w-full grid-cols-2 justify-items-center">
-              {renderResourceRing(resourceItems[1])}
-              {renderResourceRing(resourceItems[2])}
-            </div>
-          </div>
-        </div>
-      </Card>
+      <WeeklyTraffic />
     </div>
   )
 }

@@ -1,21 +1,21 @@
 // Standalone local mock hub for developing and previewing the theme on 127.0.0.1:9911
-// Implements the full Monitor Hub 1.5.x public + theme config API:
+// Mirrors the Cmonitor status-page endpoints and authenticated public projection:
 // - GET  /api/me
 // - GET  /api/nodes
 // - GET  /api/nodes/:id/metrics
-// - GET  /api/themes/:short/config
-// - PUT  /api/themes/:short/config
-// - WS   /api/ws (?gzip supported)
+// - GET  /api/traffic/weekly
+// - WS   /api/ws?view=public&format=delta-v1&gzip=1
 
 import http from "node:http"
 import crypto from "node:crypto"
 import zlib from "node:zlib"
 
 const PORT = Number(process.env.MOCK_HUB_PORT || 9911)
-const HISTORY_DAYS = 30
+const HISTORY_DAYS = 7
 const GiB = 1024 ** 3
 
-let savedConfig = {}
+const AUTHED = process.env.MOCK_HUB_AUTHED !== "0"
+const PROBES = ["电信 CN2", "联通 9929", "移动 CMI"]
 
 function noise(...xs) {
   let h = 2166136261
@@ -43,15 +43,35 @@ const NODES = Array.from({ length: 18 }, (_, i) => {
   return {
     id: i + 1,
     seed: s,
+    public: i !== 17,
     name: i < SEED.length ? s[0] : `${s[0]} #${Math.floor(i / SEED.length) + 1}`,
   }
 })
 
-function today() {
-  return new Date().toISOString().slice(0, 10)
+function plusDays(offset = 0) {
+  const day = new Date()
+  day.setDate(day.getDate() + offset)
+  return [day.getFullYear(), String(day.getMonth() + 1).padStart(2, "0"), String(day.getDate()).padStart(2, "0")].join("-")
 }
-function plusDays(days) {
-  return new Date(Date.now() + days * 86400e3).toISOString().slice(0, 10)
+
+function fixtureTags(id) {
+  return [id % 2 === 1 && "CC<blue>", id % 3 !== 0 && "游走<teal>"].filter(Boolean).join(";")
+}
+
+function livePings(id, state, now) {
+  return PROBES.map((name, index) => {
+    const tick = Math.floor(now / 30)
+    const samples = state === "ok" ? Array.from({ length: 18 }, (_, i) => {
+      const variation = noise(id, index, tick - 17 + i)
+      return variation < 0.02 ? -1 : Math.round(20 + id * 3 + index * 13 + variation * 20)
+    }) : []
+    const last = samples.at(-1) ?? null
+    return {
+      id: index + 1, name, samples, latency: last, last_latency: last, interval_sec: 30,
+      status: last === null ? "pending" : last < 0 ? "failed" : "ok",
+      reason: last === -1 ? "tcp_timeout" : null, updated_at: last === null ? null : tick * 30,
+    }
+  })
 }
 
 function sample(id, t) {
@@ -73,12 +93,12 @@ function sizes(id) {
 const OFFLINE_FOR = 3 * 3600 + 1200
 
 function buildNode(n, now) {
-  const [, country, group, cycle, currency, price, expires, remark, state] = n.seed
+  const [, country, , cycle, currency, price, expires, , state] = n.seed
   const { memTotal, diskTotal } = sizes(n.id)
   const month = 2 * Math.round((0.15 + noise(n.id, 8) * 0.75) * 450) * GiB
   const total = month * 5
   const s = sample(n.id, now)
-  const online = state !== "offline"
+  const online = state === "ok"
   const metrics =
     state === "ok"
       ? {
@@ -111,12 +131,16 @@ function buildNode(n, now) {
     id: n.id,
     name: n.name,
     sort: n.id,
-    public: true,
+    public: n.public,
     online,
+    report_state: online ? "fresh" : state === "offline" ? "offline" : "pending",
     metrics,
     country,
-    group,
-    public_remark: remark,
+    tags: fixtureTags(n.id),
+    pings: livePings(n.id, state, now),
+    valuation_at: now,
+    permanent: expires === null,
+    traffic_incomplete: state === "fresh",
     os: n.id % 3 === 0 ? "Ubuntu 24.04 LTS (Noble Numbat)" : n.id % 4 === 0 ? "Alpine Linux v3.20" : "Debian GNU/Linux 13 (trixie)",
     kernel: "6.12.0-amd64",
     arch: n.id % 5 === 0 ? "aarch64" : "x86_64",
@@ -126,22 +150,20 @@ function buildNode(n, now) {
     mem_total: memTotal,
     swap_total: 2 * GiB,
     disk_total: diskTotal,
-    agent_version: "1.5.1",
+    agent_version: "1.2.6",
     ...(state === "fresh"
-      ? { last_seen: 0, last_seen_ago: null }
-      : { last_seen: online ? now : now - OFFLINE_FOR, last_seen_ago: online ? 0 : OFFLINE_FOR }),
+      ? { last_seen: 0 }
+      : { last_seen: online ? now : now - OFFLINE_FOR }),
     billing_cycle: cycle,
     currency,
     price,
     expires_at: expires === null ? null : plusDays(expires),
-    expires_in: expires,
     traffic_limit: n.id % 6 === 0 ? 0 : 1024 * GiB,
     traffic_mode: n.id % 4 === 0 ? "max" : "sum",
     traffic_reset_day: 1,
-    month_start: today().slice(0, 8) + "01",
+    month_start: plusDays().slice(0, 8) + "01",
     month_rx: month,
     month_tx: Math.round(month * 0.5),
-    month_used: Math.round(month * 1.5),
     day_rx: Math.round(month / 22),
     day_tx: Math.round(month / 38),
     total_rx: total,
@@ -149,9 +171,43 @@ function buildNode(n, now) {
   }
 }
 
-function snapshot() {
+function snapshot(url) {
+  const admin = AUTHED && url.searchParams.get("view") !== "public"
   const now = Math.floor(Date.now() / 1000)
-  return { admin: true, nodes: NODES.map((n) => buildNode(n, now)) }
+  const nodes = NODES.filter(n => admin || n.public).map(n => {
+    const row = buildNode(n, now)
+    if (AUTHED) { row.remark = n.seed[7]; row.website = "" }
+    if (admin) row.hostname = "dev-" + n.id
+    return row
+  })
+  return { admin, nodes }
+}
+
+function weekly() {
+  const publicNodes = NODES.filter(n => n.public)
+  const days = Array.from({ length: 7 }, (_, i) => plusDays(i - 7))
+  function buckets(nodes) {
+    return days.map(day => {
+      const seed = Number(day.replaceAll("-", ""))
+      const records = nodes.filter(n => noise(n.id, seed, 31) >= 0.08).map(n => ({
+        id: n.id, name: n.name,
+        rx: Math.round(noise(n.id, seed, 17) * 9 * GiB),
+        tx: Math.round(noise(n.id, seed, 29) * 6 * GiB),
+      }))
+      records.sort((a, b) => (b.rx + b.tx) - (a.rx + a.tx) || a.id - b.id)
+      return {
+        expected_nodes: nodes.length, observed_nodes: records.length,
+        rx: records.length ? records.reduce((sum, row) => sum + row.rx, 0) : null,
+        tx: records.length ? records.reduce((sum, row) => sum + row.tx, 0) : null,
+        top_nodes: records.slice(0, 10),
+      }
+    })
+  }
+  const countries = [...new Set(publicNodes.map(n => n.seed[1]))]
+  return {
+    days, all: buckets(publicNodes),
+    regions: Object.fromEntries(countries.map(cc => [cc, buckets(publicNodes.filter(n => n.seed[1] === cc))])),
+  }
 }
 
 function history(n, urlObj) {
@@ -257,9 +313,10 @@ const server = http.createServer((req, res) => {
 
   if (path === "/api/me") {
     return sendJson({
-      authed: true,
+      authed: AUTHED,
+      admin_url: AUTHED ? "/api/mock-panel" : null,
+      preset_tag: "CC;游走",
       github: true,
-      history_days: HISTORY_DAYS,
       public_page: true,
       site: urlObj.origin,
       site_name: "Vibe Cloud Monitor",
@@ -267,32 +324,21 @@ const server = http.createServer((req, res) => {
   }
 
   if (path === "/api/nodes") {
-    return sendJson(snapshot())
+    return sendJson(snapshot(urlObj))
   }
 
   const m = /^\/api\/nodes\/(\d+)\/metrics$/.exec(path)
   if (m) {
     const target = NODES.find((n) => n.id === Number(m[1]))
-    if (target) return sendJson(history(target, urlObj))
+    if (target && (AUTHED || target.public)) return sendJson(history(target, urlObj))
   }
 
-  if (/^\/api\/themes\/[^/]+\/config$/.test(path)) {
-    if (req.method === "PUT") {
-      let body = ""
-      req.on("data", (chunk) => (body += chunk))
-      req.on("end", () => {
-        try {
-          savedConfig = JSON.parse(body || "{}")
-          sendJson(savedConfig)
-        } catch {
-          res.writeHead(400, { "content-type": "text/plain; charset=utf-8" })
-          res.end("无效的 JSON 配置")
-        }
-      })
-      return
-    }
-    return sendJson(savedConfig)
+  if (path === "/api/traffic/weekly") return sendJson(weekly())
+  if (AUTHED && path === "/api/mock-panel") {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" })
+    return res.end('<!doctype html><html lang="zh-CN"><title>本地预览</title><p>这是本地预览的后台入口。</p><a href="/">返回探针首页</a></html>')
   }
+  // Cmonitor currently has no per-theme settings endpoint (the theme handles 404).
 
   res.writeHead(404, { "content-type": "text/plain; charset=utf-8" })
   res.end("接口不存在")
@@ -346,9 +392,25 @@ server.on("upgrade", (req, socket) => {
   )
 
   const useGzip = urlObj.searchParams.has("gzip")
+  const delta = urlObj.searchParams.get("format") === "delta-v1"
+  let previous
+  let seq = 0
   const push = () => {
     if (socket.destroyed) return
-    const json = JSON.stringify(snapshot())
+    const frame = snapshot(urlObj)
+    let payload = frame
+    if (delta) {
+      seq++
+      const at = Math.floor(Date.now() / 1000)
+      // Only fields that vary between fixture samples. A new socket starts with a full baseline.
+      payload = previous && previous.nodes.every((n, i) => n.month_start === frame.nodes[i].month_start && n.expires_at === frame.nodes[i].expires_at)
+        ? { seq, base: seq - 1, at, patch: frame.nodes.map(n => ({
+            id: n.id, set: { last_seen: n.last_seen, metrics: n.metrics, pings: n.pings },
+          })) }
+        : { ...frame, seq }
+      previous = frame
+    }
+    const json = JSON.stringify(payload)
     if (useGzip) {
       const compressed = zlib.gzipSync(Buffer.from(json))
       socket.write(encodeWsFrame(compressed, true))

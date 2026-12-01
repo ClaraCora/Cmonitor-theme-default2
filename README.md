@@ -1,8 +1,10 @@
-# Vibe (`monitor-theme-vibe`)
+# Cmonitor-theme-default2 · Vibe
 
-[![CI](https://github.com/jeannnz/monitor-theme-vibe/actions/workflows/ci.yml/badge.svg)](https://github.com/jeannnz/monitor-theme-vibe/actions/workflows/ci.yml)
+[![CI](https://github.com/ClaraCora/Cmonitor-theme-default2/actions/workflows/ci.yml/badge.svg)](https://github.com/ClaraCora/Cmonitor-theme-default2/actions/workflows/ci.yml)
 
-**Vibe** — 高密度多维度趋势矩阵探针监控主题，专为 [极简探针 (Monitor)](https://github.com/monitor-probe/monitor) 打造。
+基于 [jeannnz/monitor-theme-vibe](https://github.com/jeannnz/monitor-theme-vibe) 的 Cmonitor 适配版。保留 Vibe 的地图、指标卡、节点视图及深浅配色。
+
+首页筛选读取 Hub 后台配置的多个预设标签。今日流量排行按节点当天上传与下载合计排序，随标签或分组切换。近 7 天流量卡片展示全部公开节点在 Hub 当地最近 7 个完整自然日的入账数据，点击日期可查看当日前十。
 
 ![Vibe Preview](./preview.png)
 
@@ -10,13 +12,9 @@
 
 ## 安装使用
 
-在极简探针后台 **「主题」** 页面，粘贴仓库地址并点击 **「从 GitHub 安装」**：
+将构建好的 `theme.tar.gz` 上传到 Cmonitor 后台的 **主题** 页面，选择 **Vibe · Cmonitor** 启用。主题目录名为 `vibe-clara`。更新来源为 [ClaraCora/Cmonitor-theme-default2](https://github.com/ClaraCora/Cmonitor-theme-default2)，发版标签为 `v<theme.json 版本>`。
 
-```text
-https://github.com/jeannnz/monitor-theme-vibe
-```
-
-也可从 [Releases](https://github.com/jeannnz/monitor-theme-vibe/releases) 下载 `theme.tar.gz`，解压至探针服务端的 `<themes-dir>/vibe/` 目录并在后台启用。
+预设标签由 Hub 的设置管理。Vibe 外观选项在当前 Cmonitor 上按浏览器保存，站点默认值来自构建时的 `theme.json`。
 
 ---
 
@@ -32,7 +30,7 @@ https://github.com/jeannnz/monitor-theme-vibe
 | `default_view` | `select` | `"grid"` | 默认节点视图：`grid` / `compact` / `table` |
 | `columns` | `number` | `3` | 桌面端网格列数：`2`–`4` |
 | `show_kpi` | `boolean` | `true` | 是否显示左半屏四宫格趋势矩阵 |
-| `show_analytics` | `boolean` | `true` | 是否显示右半屏全球节点与集群状态 |
+| `show_analytics` | `boolean` | `true` | 是否显示全球节点与近 7 天流量 |
 | `map_style` | `select` | `"globe"` | 全球节点默认视图：`globe`（3D 地球）/ `dotted`（点阵图） |
 | `show_sparkline` | `boolean` | `true` | 节点卡片内是否显示实时网速折线 |
 | `show_ping` | `boolean` | `true` | 节点卡片、紧凑卡片与表格中是否显示延迟趋势与健康度 |
@@ -45,7 +43,7 @@ https://github.com/jeannnz/monitor-theme-vibe
 
 ```bash
 # 1. 安装依赖
-npm install
+npm ci
 
 # 2. 启动内置模拟 Hub 服务（监听 127.0.0.1:9911）
 node scripts/mock-hub.mjs
@@ -59,10 +57,10 @@ npm test
 
 # 5. 构建生产产物并打包主题归档
 npm run build
-tar czf theme.tar.gz dist theme.json preview.png
+tar czf theme.tar.gz dist theme.json preview.png LICENSE LICENSE-Cmonitor
 gzip -t theme.tar.gz
 ```
 
 ## 许可证
 
-[MIT](./LICENSE)
+[Vibe MIT](./LICENSE) · [Cmonitor 适配代码 MIT](./LICENSE-Cmonitor)

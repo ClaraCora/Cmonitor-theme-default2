@@ -147,6 +147,9 @@ export function Expiry({ node }: { node: Node }) {
   const { tr } = useI18n()
   const days = expiresIn(node)
   if (days === null) {
+    if (node.permanent === false) {
+      return <span className="text-[11px] font-medium text-muted-foreground">{tr("未设置到期日", "Expiry not set")}</span>
+    }
     return (
       <span
         className="text-[11px] font-medium text-muted-foreground"

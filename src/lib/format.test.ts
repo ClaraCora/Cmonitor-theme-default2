@@ -1,5 +1,5 @@
 import {
-  axisBytes, axisTop, bytes, cpuName, cycle, daysUntil, despike, money, osName, pair, percent, quarters,
+  axisBytes, axisTop, bytes, cpuName, cycle, daysUntil, despike, expiresIn, money, osName, pair, percent, quarters,
   RATE_FLOOR, rateAxis, sinceSeen, tickClock, timeTicks, uptime, windows, withGaps,
 } from "./format.ts"
 
@@ -113,6 +113,9 @@ eq(RATE_FLOOR, 1024, "底是 1 KB/s")
 }
 
 eq(sinceSeen({ last_seen: 1, last_seen_ago: 120 }), 120, "按 hub 的时钟")
+eq(sinceSeen({ last_seen: 100, valuation_at: 220 }), 120, "Cmonitor 使用快照的时钟计算离线时长")
+eq(expiresIn({ expires_at: "2026-01-02", expires_at_epoch: 86400, valuation_at: 10 }), 1, "到期倒计时按 Hub 的时区与时钟计算")
+eq(expiresIn({ permanent: true, expires_at: "2026-01-02" }), null, "永久节点忽略遗留的到期日")
 eq(sinceSeen({ last_seen: Date.now() / 1000 - 300, last_seen_ago: null }), 0, "hub 说从未上报，不改用浏览器计算")
 eq(Math.round(sinceSeen({ last_seen: Date.now() / 1000 - 300 })), 300, "旧 hub 由浏览器计算")
 

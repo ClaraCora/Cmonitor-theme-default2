@@ -9,6 +9,7 @@ import {
   Search,
   SlidersHorizontal,
   Sun,
+  Tag,
   Wrench,
 } from "lucide-react"
 
@@ -16,13 +17,15 @@ import { BillingView } from "@/components/BillingView"
 import { NodeCard, NodeCompactCard } from "@/components/NodeCard"
 import { ServerTable } from "@/components/ServerTable"
 import { SettingsDrawer } from "@/components/SettingsDrawer"
+import { TrafficRanking } from "@/components/TrafficRanking"
 import { Summary } from "@/components/Summary"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { api, groupsOf, useNodes, usePingSummaries } from "@/lib/api"
+import { api, groupsOf, setHistoryPresets, useNodes, usePingSummaries } from "@/lib/api"
 import { defaultConfig, loadConfig, type ThemeConfig } from "@/lib/config"
 import { expiresIn, monthUsage, percent } from "@/lib/format"
 import { I18nProvider, useI18n } from "@/lib/i18n"
+import { hasTag, parsePresetTags, presetHistoryKey } from "@/lib/tags"
 import { cn } from "@/lib/utils"
 
 type Me = {
@@ -30,6 +33,8 @@ type Me = {
   github: boolean
   site_name: string
   public_page: boolean
+  admin_url?: string | null
+  preset_tag?: string
   history_days?: number
 }
 
@@ -160,6 +165,7 @@ function DashboardApp({
 
   // Workspace UI States
   const [group, setGroup] = useState<string | null>(null)
+  const [preset, setPreset] = useState<string | null>(null)
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all")
   const [sortBy, setSortBy] = useState<SortKey>("default")
@@ -176,6 +182,7 @@ function DashboardApp({
   const loadMe = useCallback(() => {
     return api<Me>("/me")
       .then((next) => {
+        setHistoryPresets(parsePresetTags(next.preset_tag))
         setMe(next)
         setMeError("")
       })
@@ -184,16 +191,15 @@ function DashboardApp({
 
   useEffect(() => {
     loadMe()
-    void loadDetail()
+    const refresh = () => { if (!document.hidden) void loadMe() }
+    document.addEventListener("visibilitychange", refresh)
+    return () => document.removeEventListener("visibilitychange", refresh)
   }, [loadMe])
 
   useEffect(() => {
     if (closed) void loadMe()
   }, [closed, loadMe])
 
-  useEffect(() => {
-    if (me && !me.public_page && !me.authed) location.href = "/admin/"
-  }, [me])
 
   const sortedNodes = useMemo(
     () => [...(nodes ?? [])].sort((a, b) => a.sort - b.sort || a.id - b.id),
@@ -207,6 +213,8 @@ function DashboardApp({
     () => sortedNodes.filter((n) => !n.group).length,
     [sortedNodes],
   )
+  const presetTags = useMemo(() => parsePresetTags(me?.preset_tag), [me?.preset_tag])
+  const activePreset = preset !== null && presetTags.includes(preset) ? preset : null
   const currentGroup =
     group === null || (group === "" ? ungroupedCount > 0 : groups.includes(group))
       ? group
@@ -218,11 +226,11 @@ function DashboardApp({
 
   // Nodes within the active group tab (Summary & KPIs follow this exact slice!)
   const groupNodes = useMemo(
-    () =>
-      currentGroup === null
-        ? sortedNodes
-        : sortedNodes.filter((n) => (n.group ?? "") === currentGroup),
-    [sortedNodes, currentGroup],
+    () => {
+      if (activePreset !== null) return sortedNodes.filter(n => hasTag(n.tags, activePreset))
+      return currentGroup === null ? sortedNodes : sortedNodes.filter(n => (n.group ?? "") === currentGroup)
+    },
+    [sortedNodes, activePreset, currentGroup],
   )
 
   // Further filtered & sorted nodes for the Node List / Table
@@ -327,12 +335,16 @@ function DashboardApp({
     )
   }
 
-  if (!me.public_page && !me.authed) return null
+  if (!me.public_page && !me.authed) {
+    return <main className="grid min-h-svh place-items-center text-sm text-muted-foreground">
+      {tr("站点已关闭公开访问。", "This dashboard is private.")}
+    </main>
+  }
 
   const groupTabs = [
     [null, tr("全部节点", "All Nodes"), sortedNodes.length] as const,
     ...groups.map((g) => [g, g, sortedNodes.filter((n) => n.group === g).length] as const),
-    ...(ungroupedCount ? [["", tr("未分组", "Ungrouped"), ungroupedCount] as const] : []),
+    ...(groups.length && ungroupedCount ? [["", tr("未分组", "Ungrouped"), ungroupedCount] as const] : []),
   ]
 
   const gridColsClass =
@@ -404,26 +416,40 @@ function DashboardApp({
         ) : (
           <>
             {/* Group Tabs Row (when operator configured groups) */}
-            {groups.length > 0 && (
+            {(presetTags.length > 0 || groups.length > 0) && (
               <div
                 role="group"
-                aria-label={tr("节点分组", "Node Groups")}
+                aria-label={tr("节点筛选", "Node filters")}
                 className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5"
               >
+                {presetTags.map(tag => (
+                  <Button key={presetHistoryKey(tag)} size="sm"
+                    aria-pressed={activePreset === tag}
+                    variant={activePreset === tag ? "default" : "outline"}
+                    className="shrink-0 rounded-xl"
+                    onClick={() => { setGroup(null); setPreset(activePreset === tag ? null : tag) }}>
+                    <Tag aria-hidden="true" className="size-3.5" />
+                    {tag}
+                    <span className={cn("tnum rounded-full px-1.5 text-[11px]",
+                      activePreset === tag ? "bg-white/20 text-primary-foreground" : "bg-secondary text-muted-foreground")}>
+                      {sortedNodes.filter(n => hasTag(n.tags, tag)).length}
+                    </span>
+                  </Button>
+                ))}
                 {groupTabs.map(([value, label, count]) => (
                   <Button
                     key={value === null ? "*" : `=${value}`}
-                    aria-pressed={currentGroup === value}
+                    aria-pressed={activePreset === null && currentGroup === value}
                     size="sm"
-                    variant={currentGroup === value ? "default" : "outline"}
+                    variant={activePreset === null && currentGroup === value ? "default" : "outline"}
                     className="shrink-0 rounded-xl"
-                    onClick={() => setGroup(value)}
+                    onClick={() => { setPreset(null); setGroup(value) }}
                   >
                     {label}
                     <span
                       className={cn(
                         "tnum rounded-full px-1.5 py-0.2 text-[11px]",
-                        currentGroup === value
+                        activePreset === null && currentGroup === value
                           ? "bg-white/20 text-primary-foreground"
                           : "bg-secondary text-muted-foreground",
                       )}
@@ -438,7 +464,7 @@ function DashboardApp({
             {/* Vibe KPI Cards + 3-Column Visual Analytics Bento */}
             <Summary
               nodes={groupNodes}
-              group={currentGroup}
+              group={activePreset === null ? currentGroup : presetHistoryKey(activePreset)}
               showKpi={config.show_kpi}
               showAnalytics={config.show_analytics}
               mapStyle={config.map_style}
@@ -495,6 +521,7 @@ function DashboardApp({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  <TrafficRanking nodes={groupNodes} stale={!!error} />
                   {/* Inline Search Input */}
                   <div className="relative">
                     <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -577,6 +604,8 @@ function DashboardApp({
                     type="button"
                     className="font-medium text-primary underline"
                     onClick={() => {
+                      setPreset(null)
+                      setGroup(null)
                       setSearch("")
                       setStatusFilter("all")
                     }}
@@ -647,7 +676,7 @@ function DashboardApp({
             </a>{" "}
             · Powered by{" "}
             <a
-              href="https://github.com/monitor-probe/monitor"
+              href="https://github.com/ClaraCora/Cmonitor"
               target="_blank"
               rel="noreferrer"
               className="font-medium text-foreground hover:text-primary"
@@ -711,27 +740,22 @@ function DashboardApp({
           </button>
         )}
 
-        <div className="h-px w-5 bg-border/80" />
-
-        <a
-          href="/admin/"
-          title={
-            me.authed
-              ? tr("进入管理后台", "Open Admin Console")
-              : tr("管理员登录", "Admin Login")
-          }
-          aria-label={
-            me.authed
-              ? tr("进入管理后台", "Open Admin Console")
-              : tr("管理员登录", "Admin Login")
-          }
-          className="group relative flex size-9 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-        >
-          <Wrench className="size-4" />
-          <span className="pointer-events-none absolute right-full mr-2.5 hidden whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-white shadow-md group-hover:block dark:bg-slate-800">
-            {me.authed ? tr("进入后台", "Admin Console") : tr("后台登录", "Admin Login")}
-          </span>
-        </a>
+        {me.authed && me.admin_url && (
+          <>
+            <div className="h-px w-5 bg-border/80" />
+            <a
+              href={me.admin_url}
+              aria-label={tr("进入管理后台", "Open Admin Console")}
+              title={tr("进入管理后台", "Open Admin Console")}
+              className="group relative flex size-9 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+            >
+              <Wrench className="size-4" />
+              <span className="pointer-events-none absolute right-full mr-2.5 hidden whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-white shadow-md group-hover:block dark:bg-slate-800">
+                {tr("进入后台", "Admin Console")}
+              </span>
+            </a>
+          </>
+        )}
       </div>
 
       {/* Admin-Only Live Theme Settings Drawer */}

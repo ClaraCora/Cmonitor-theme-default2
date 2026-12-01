@@ -26,7 +26,7 @@ jobs:
       - run: npm ci
       - run: npm run build
 
-      - run: tar czf theme.tar.gz dist theme.json preview.png
+      - run: tar czf theme.tar.gz dist theme.json preview.png LICENSE LICENSE-Cmonitor
       - run: gzip -t theme.tar.gz
       - run: sha256sum theme.tar.gz | cut -d' ' -f1 | tee theme.tar.gz.sha256
 

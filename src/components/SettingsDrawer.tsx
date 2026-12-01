@@ -6,6 +6,7 @@ import {
   allManifestItems,
   defaultConfig,
   saveConfig,
+  usesBrowserConfig,
   type ThemeConfig,
 } from "@/lib/config"
 import { useI18n } from "@/lib/i18n"
@@ -45,7 +46,7 @@ const FIELD_LABELS_EN: Record<string, { label: string; help: string }> = {
   },
   show_analytics: {
     label: "Show Vibe Analytics Bento",
-    help: "Display the Global Reach 3D Globe/Map, Capacity Tick Ring, and System Health Gauge.",
+    help: "Display Global Reach and the seven-day traffic chart.",
   },
   map_style: {
     label: "Default Global Reach View",
@@ -96,14 +97,16 @@ export function SettingsDrawer({
     onChange({ ...config, [key]: value })
   }
 
-  const handleSaveToHub = async () => {
+  const handleSave = async () => {
     setSaving(true)
     setStatus(null)
     try {
       await saveConfig(config as unknown as Record<string, unknown>)
       setStatus({
         type: "ok",
-        text: tr("配置已保存，全站即时生效", "Saved to Hub database for all visitors"),
+        text: usesBrowserConfig()
+          ? tr("设置已保存到当前浏览器", "Settings saved in this browser")
+          : tr("配置已保存，全站即时生效", "Saved for all visitors"),
       })
     } catch (e) {
       setStatus({
@@ -111,7 +114,7 @@ export function SettingsDrawer({
         text:
           e instanceof Error
             ? e.message
-            : tr("保存失败，请确认管理员登录状态", "Save failed. Make sure you are signed in as admin."),
+            : tr("保存失败，请稍后重试", "Could not save settings. Please try again."),
       })
     } finally {
       setSaving(false)
@@ -138,10 +141,9 @@ export function SettingsDrawer({
                 {tr("Vibe 看板设置", "Vibe Theme Settings")}
               </h2>
               <p className="text-[11px] text-muted-foreground">
-                {tr(
-                  "管理员专属配置，保存后全站生效",
-                  "Admin configuration: preview live and save to Hub",
-                )}
+                {usesBrowserConfig()
+                  ? tr("设置仅在当前浏览器生效", "Changes apply to this browser")
+                  : tr("管理员专属配置，保存后全站生效", "Save settings for all visitors")}
               </p>
             </div>
           </div>
@@ -260,9 +262,9 @@ export function SettingsDrawer({
               <RotateCcw className="size-3.5" /> {tr("恢复默认", "Reset Defaults")}
             </Button>
             {authed ? (
-              <Button size="sm" onClick={handleSaveToHub} disabled={saving}>
+              <Button size="sm" onClick={handleSave} disabled={saving}>
                 <Save className="size-3.5" />{" "}
-                {saving ? tr("保存中…", "Saving…") : tr("保存站点配置", "Save Site Config")}
+                {saving ? tr("保存中…", "Saving…") : usesBrowserConfig() ? tr("保存本机设置", "Save preferences") : tr("保存站点配置", "Save Site Config")}
               </Button>
             ) : (
               <Button size="sm" variant="secondary" onClick={onClose}>

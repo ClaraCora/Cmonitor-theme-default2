@@ -51,8 +51,13 @@ export function daysUntil(date?: string | null): number | null {
   return Math.ceil((target - Date.now()) / 86400000)
 }
 
-export function expiresIn(node: Pick<Node, "expires_in" | "expires_at">): number | null {
-  return node.expires_in !== undefined ? node.expires_in : daysUntil(node.expires_at)
+export function expiresIn(node: Pick<Node, "expires_in" | "expires_at" | "permanent" | "expires_at_epoch" | "valuation_at">): number | null {
+  if (node.permanent) return null
+  if (node.expires_in !== undefined) return node.expires_in
+  if (node.expires_at_epoch != null && node.valuation_at != null) {
+    return Math.ceil((node.expires_at_epoch - node.valuation_at) / 86400)
+  }
+  return daysUntil(node.expires_at)
 }
 
 export function monthUsage(node: Pick<Node, "month_used" | "month_rx" | "month_tx" | "traffic_mode">): number {
@@ -272,9 +277,9 @@ function median(values: number[]): number {
   return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2
 }
 
-export function sinceSeen(node: { last_seen: number; last_seen_ago?: number | null }): number {
+export function sinceSeen(node: Pick<Node, "last_seen" | "last_seen_ago" | "valuation_at">): number {
   if (node.last_seen_ago !== undefined) return node.last_seen_ago ?? 0
-  return node.last_seen ? Date.now() / 1000 - node.last_seen : 0
+  return node.last_seen ? Math.max(0, (node.valuation_at ?? Date.now() / 1000) - node.last_seen) : 0
 }
 
 /** Country metadata for Vibe Global Reach Map & Region Grouping */
