@@ -117,7 +117,8 @@ export function money(amount: number, currency: string): string {
   }
 }
 
-const NAMED_CYCLES: Record<string, number> = {
+/** The recurring billing cycles supported by Cmonitor Hub. */
+export const NAMED_CYCLES: Readonly<Record<string, number>> = {
   monthly: 1,
   quarterly: 3,
   semiannual: 6,

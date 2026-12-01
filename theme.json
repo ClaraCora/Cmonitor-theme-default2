@@ -2,7 +2,7 @@
   "name": "Vibe · Cmonitor",
   "short": "vibe-clara",
   "description": "高密度多维度趋势矩阵探针监控主题",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "author": "jeannnz · ClaraCora",
   "url": "https://github.com/ClaraCora/Cmonitor-theme-default2",
   "min_hub_version": "1.11.0",
@@ -94,16 +94,16 @@
     {
       "key": "show_kpi",
       "type": "boolean",
-      "label": "显示四宫格趋势矩阵",
+      "label": "显示流量与带宽指标",
       "default": true,
-      "help": "展示在线率、CPU 负载、实时带宽与月度流量四宫格指标卡"
+      "help": "展示月度流量与实时带宽卡片"
     },
     {
       "key": "show_analytics",
       "type": "boolean",
-      "label": "显示全球节点与近 7 天流量",
+      "label": "显示节点地图与排行",
       "default": true,
-      "help": "展示全球节点分布和最近 7 个完整自然日的公开节点流量"
+      "help": "展示全球节点分布、近 7 天流量及本月消费排行"
     },
     {
       "key": "map_style",
@@ -135,7 +135,7 @@
       "type": "boolean",
       "label": "显示资费与续费周期",
       "default": true,
-      "help": "在卡片、表格与账单视图中展示节点费用、周期与到期倒计时"
+      "help": "展示本月消费排行，以及节点卡片、表格与账单视图中的资费信息"
     },
     {
       "key": "footer_text",

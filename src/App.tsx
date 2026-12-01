@@ -224,7 +224,7 @@ function DashboardApp({
     if (currentGroup !== group) setGroup(currentGroup)
   }, [currentGroup, group])
 
-  // Nodes within the active group tab (Summary & KPIs follow this exact slice!)
+  // The node list, traffic metrics and daily ranking share the active node filter.
   const groupNodes = useMemo(
     () => {
       if (activePreset !== null) return sortedNodes.filter(n => hasTag(n.tags, activePreset))
@@ -461,9 +461,11 @@ function DashboardApp({
               </div>
             )}
 
-            {/* Vibe KPI Cards + 3-Column Visual Analytics Bento */}
             <Summary
               nodes={groupNodes}
+              allNodes={sortedNodes}
+              presetTags={presetTags}
+              showBilling={config.show_billing}
               group={activePreset === null ? currentGroup : presetHistoryKey(activePreset)}
               showKpi={config.show_kpi}
               showAnalytics={config.show_analytics}

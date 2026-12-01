@@ -41,12 +41,12 @@ const FIELD_LABELS_EN: Record<string, { label: string; help: string }> = {
     help: "Number of node cards per row on desktop screens (2–4 columns).",
   },
   show_kpi: {
-    label: "Show Top KPI Sparkline Row",
-    help: "Display the 4 core KPI cards (Availability, CPU Load, Throughput, Monthly Traffic).",
+    label: "Show Traffic and Bandwidth",
+    help: "Display the monthly traffic and live bandwidth cards.",
   },
   show_analytics: {
-    label: "Show Vibe Analytics Bento",
-    help: "Display Global Reach and the seven-day traffic chart.",
+    label: "Show Map and Rankings",
+    help: "Display the global map, seven-day traffic and monthly spending ranking.",
   },
   map_style: {
     label: "Default Global Reach View",
@@ -62,7 +62,7 @@ const FIELD_LABELS_EN: Record<string, { label: string; help: string }> = {
   },
   show_billing: {
     label: "Show Price & Renewal Cycle",
-    help: "Display node cost, billing cycle, and expiry countdown across cards, table, and billing view.",
+    help: "Show the monthly spending ranking and billing information in node cards, tables and the billing view.",
   },
   footer_text: {
     label: "Footer Extra Text",

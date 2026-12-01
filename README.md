@@ -6,6 +6,8 @@
 
 首页筛选读取 Hub 后台配置的多个预设标签。今日流量排行按节点当天上传与下载合计排序，随标签或分组切换。近 7 天流量卡片展示全部公开节点在 Hub 当地最近 7 个完整自然日的入账数据，点击日期可查看当日前十。
 
+月度流量位于首页首张卡片。近 7 天流量右侧的本月消费排行按人民币月费排序，支持独立切换后台预设标签。点击「查看完整排行榜」可查看所选标签的全部已计价节点及合计，点击节点可进入详情。
+
 ![Vibe Preview](./preview.png)
 
 ---
@@ -29,12 +31,12 @@
 | `default_theme` | `select` | `"system"` | 默认外观模式：`system` / `light` / `dark` |
 | `default_view` | `select` | `"grid"` | 默认节点视图：`grid` / `compact` / `table` |
 | `columns` | `number` | `3` | 桌面端网格列数：`2`–`4` |
-| `show_kpi` | `boolean` | `true` | 是否显示左半屏四宫格趋势矩阵 |
-| `show_analytics` | `boolean` | `true` | 是否显示全球节点与近 7 天流量 |
+| `show_kpi` | `boolean` | `true` | 是否显示月度流量和实时带宽 |
+| `show_analytics` | `boolean` | `true` | 是否显示全球节点、近 7 天流量和本月消费排行 |
 | `map_style` | `select` | `"globe"` | 全球节点默认视图：`globe`（3D 地球）/ `dotted`（点阵图） |
 | `show_sparkline` | `boolean` | `true` | 节点卡片内是否显示实时网速折线 |
 | `show_ping` | `boolean` | `true` | 节点卡片、紧凑卡片与表格中是否显示延迟趋势与健康度 |
-| `show_billing` | `boolean` | `true` | 是否显示资费、到期倒计时与账单视图 |
+| `show_billing` | `boolean` | `true` | 是否显示消费排行、资费、到期倒计时与账单视图 |
 | `footer_text` | `string` | `""` | 页脚附加文案 |
 
 ---

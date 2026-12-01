@@ -334,6 +334,11 @@ const server = http.createServer((req, res) => {
   }
 
   if (path === "/api/traffic/weekly") return sendJson(weekly())
+  // Browser fixtures can route the public currency feed here for reproducible monthly rankings.
+  if (path === "/api/mock/cny-rates") return sendJson({
+    date: new Date().toISOString().slice(0, 10),
+    cny: { cny: 1, usd: 1 / 7, eur: 1 / 8, gbp: 1 / 9, aud: 1 / 4.5, hkd: 1 / 0.9, jpy: 20, krw: 200 },
+  })
   if (AUTHED && path === "/api/mock-panel") {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" })
     return res.end('<!doctype html><html lang="zh-CN"><title>本地预览</title><p>这是本地预览的后台入口。</p><a href="/">返回探针首页</a></html>')

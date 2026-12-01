@@ -147,7 +147,6 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 const KEEP = 60
 export const speedHistory = new Map<string | null, { rx: number; tx: number }[]>()
 export const nodeSpeedHistory = new Map<number, { rx: number; tx: number; cpu: number }[]>()
-export const fleetStatsHistory = new Map<string | null, { onlineRatio: number; avgCpu: number; maxCpu: number; memPct: number }[]>()
 
 let historyPresets = new Set<string>()
 
@@ -157,7 +156,6 @@ export function setHistoryPresets(presets: string[]) {
 
 export function sample(nodes: Node[]) {
   const totals = new Map<string | null, { rx: number; tx: number }>()
-  const buckets = new Map<string | null, { total: number; online: number; cpuSum: number; maxCpu: number; memUsed: number; memTotal: number }>()
   const seenIds = new Set<number>()
 
   for (const n of nodes) {
@@ -179,43 +177,22 @@ export function sample(nodes: Node[]) {
     }
     for (const key of keys) {
       const total = totals.get(key) ?? { rx: 0, tx: 0 }
-      const b = buckets.get(key) ?? { total: 0, online: 0, cpuSum: 0, maxCpu: 0, memUsed: 0, memTotal: 0 }
-      b.total += 1
-      if (n.online) b.online += 1
       if (n.online && n.metrics) {
         total.rx += n.metrics.net_rx
         total.tx += n.metrics.net_tx
-        b.cpuSum += n.metrics.cpu
-        if (n.metrics.cpu > b.maxCpu) b.maxCpu = n.metrics.cpu
-        b.memUsed += n.metrics.mem_used
-        b.memTotal += n.metrics.mem_total
       }
       totals.set(key, total)
-      buckets.set(key, b)
     }
   }
 
   for (const id of nodeSpeedHistory.keys()) if (!seenIds.has(id)) nodeSpeedHistory.delete(id)
   for (const key of speedHistory.keys()) if (!totals.has(key)) speedHistory.delete(key)
-  for (const key of fleetStatsHistory.keys()) if (!buckets.has(key)) fleetStatsHistory.delete(key)
 
   for (const [key, total] of totals) {
     const series = speedHistory.get(key) ?? []
     series.push(total)
     if (series.length > KEEP) series.shift()
     speedHistory.set(key, series)
-  }
-
-  for (const [key, b] of buckets) {
-    const series = fleetStatsHistory.get(key) ?? []
-    series.push({
-      onlineRatio: b.total > 0 ? (b.online / b.total) * 100 : 0,
-      avgCpu: b.online > 0 ? b.cpuSum / b.online : 0,
-      maxCpu: b.maxCpu,
-      memPct: b.memTotal > 0 ? (b.memUsed / b.memTotal) * 100 : 0,
-    })
-    if (series.length > KEEP) series.shift()
-    fleetStatsHistory.set(key, series)
   }
 }
 
@@ -333,7 +310,6 @@ export function useNodes() {
       running = true
       speedHistory.clear()
       nodeSpeedHistory.clear()
-      fleetStatsHistory.clear()
       connect()
       timer = setInterval(() => {
         if (socket && Date.now() - lastFrame >= 10_000) recover()
