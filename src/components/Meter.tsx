@@ -5,6 +5,7 @@ type Props = {
   label: ReactNode
   pct: number | null
   foot: ReactNode
+  detail?: ReactNode
   empty?: ReactNode
   tone?: "blue" | "cyan" | "teal" | "auto"
 }
@@ -15,7 +16,7 @@ type Props = {
  * - Smooth rounded track with semantic or Vibe Blue/Cyan fill
  * - Sub-caption underneath
  */
-export function Meter({ label, pct, foot, empty = "—", tone = "auto" }: Props) {
+export function Meter({ label, pct, foot, detail, empty = "—", tone = "auto" }: Props) {
   const filled = pct === null ? 0 : Math.min(100, Math.max(0, pct))
   const barColor =
     pct !== null && pct >= 90
@@ -52,6 +53,7 @@ export function Meter({ label, pct, foot, empty = "—", tone = "auto" }: Props)
         />
       </div>
       <div className="tnum mt-1.5 truncate text-[11px] text-muted-foreground">{foot}</div>
+      {detail}
     </div>
   )
 }

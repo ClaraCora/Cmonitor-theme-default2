@@ -1,8 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react"
 import { ArrowRight, ChevronRight, Wallet, X } from "lucide-react"
 import { Dialog } from "radix-ui"
+import { Button as GlassButton, Glass } from "glisse"
 
-import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import type { Node } from "@/lib/api"
 import { useI18n } from "@/lib/i18n"
@@ -130,46 +130,48 @@ export function CostRanking({ nodes, region, presetTags, onOpenNode }: {
       </Card>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs" />
-        <Dialog.Content className="vibe-card fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden outline-none">
-          <header className="flex shrink-0 items-start gap-3 px-4 pt-4 sm:px-5">
-            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground"><Wallet aria-hidden="true" className="size-4" /></span>
-            <div className="min-w-0 flex-1">
-              <Dialog.Title className="text-sm font-semibold">{title}</Dialog.Title>
-              <Dialog.Description className="mt-0.5 text-xs text-muted-foreground">
-                {scope && scope + " · "}{tr(`按套餐折算人民币月费，已计入 ${rows.length} 台`, `Monthly plan costs in CNY · ${rows.length} included`)}
-                {omitted > 0 && ` · ${note}`}
-                {needsExchange && exchange.rates && ` · ${tr("汇率", "Rates")} ${exchange.rates.date}`}
-              </Dialog.Description>
+        <Dialog.Content asChild className="vibe-glass-panel fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border outline-none">
+          <Glass variant="regular">
+            <header className="flex shrink-0 items-start gap-3 px-4 pt-4 sm:px-5">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground"><Wallet aria-hidden="true" className="size-4" /></span>
+              <div className="min-w-0 flex-1">
+                <Dialog.Title className="text-sm font-semibold">{title}</Dialog.Title>
+                <Dialog.Description className="mt-0.5 text-xs text-muted-foreground">
+                  {scope && scope + " · "}{tr(`按套餐折算人民币月费，已计入 ${rows.length} 台`, `Monthly plan costs in CNY · ${rows.length} included`)}
+                  {omitted > 0 && ` · ${note}`}
+                  {needsExchange && exchange.rates && ` · ${tr("汇率", "Rates")} ${exchange.rates.date}`}
+                </Dialog.Description>
+              </div>
+              <Dialog.Close asChild><GlassButton size="lg" aria-label={tr("关闭排行榜", "Close ranking")} icon={<X aria-hidden="true" />} /></Dialog.Close>
+            </header>
+            <div className="flex min-w-0 shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
+              <div className="min-w-0">{filters}</div>
+              {summary}
             </div>
-            <Dialog.Close asChild><Button variant="ghost" size="icon" aria-label={tr("关闭排行榜", "Close ranking")}><X aria-hidden="true" className="size-4" /></Button></Dialog.Close>
-          </header>
-          <div className="flex min-w-0 shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
-            <div className="min-w-0">{filters}</div>
-            {summary}
-          </div>
-          {needsExchange && exchange.failed && <p className="px-4 pt-2 text-xs text-muted-foreground sm:px-5">
-            {exchange.rates ? tr("正在使用缓存汇率", "Using cached rates") : tr("暂时无法获取汇率", "Exchange rates unavailable")}
-            <button type="button" onClick={exchange.retry} disabled={exchange.loading}
-              className="ml-2 cursor-pointer rounded-sm text-primary underline focus-visible:outline-ring">{tr("重试", "Retry")}</button>
-          </p>}
-          {rows.length ? (
-            <ol aria-label={tr("节点月费排行", "Nodes by monthly cost")} className="min-h-0 overflow-y-auto overscroll-contain px-4 py-1 sm:px-5">
-              {rows.map((row, index) => (
-                <li key={row.id} className="border-b border-border last:border-0">
-                  <Dialog.Close asChild>
-                    <button type="button" onClick={() => onOpenNode(row.id)}
-                      className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-lg px-1.5 py-2 text-start outline-none hover:bg-card-subtle focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
-                      <span aria-hidden="true" className={cn("tnum grid size-7 shrink-0 place-items-center rounded-lg text-xs",
-                        index === 0 ? "bg-accent font-semibold text-accent-foreground" : "text-muted-foreground")}>{index + 1}</span>
-                      <span className="min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere]">{row.name}</span>
-                      <strong className="tnum shrink-0 text-sm font-semibold">{formatMonthlyCny(row.cny)}</strong>
-                      <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-                    </button>
-                  </Dialog.Close>
-                </li>
-              ))}
-            </ol>
-          ) : <p className="px-4 py-9 text-center text-sm text-muted-foreground">{empty}</p>}
+            {needsExchange && exchange.failed && <p className="px-4 pt-2 text-xs text-muted-foreground sm:px-5">
+              {exchange.rates ? tr("正在使用缓存汇率", "Using cached rates") : tr("暂时无法获取汇率", "Exchange rates unavailable")}
+              <button type="button" onClick={exchange.retry} disabled={exchange.loading}
+                className="ml-2 cursor-pointer rounded-sm text-primary underline focus-visible:outline-ring">{tr("重试", "Retry")}</button>
+            </p>}
+            {rows.length ? (
+              <ol aria-label={tr("节点月费排行", "Nodes by monthly cost")} className="min-h-0 overflow-y-auto overscroll-contain px-4 py-1 sm:px-5">
+                {rows.map((row, index) => (
+                  <li key={row.id} className="border-b border-border last:border-0">
+                    <Dialog.Close asChild>
+                      <button type="button" onClick={() => onOpenNode(row.id)}
+                        className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-lg px-1.5 py-2 text-start outline-none hover:bg-card-subtle focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+                        <span aria-hidden="true" className={cn("tnum grid size-7 shrink-0 place-items-center rounded-lg text-xs",
+                          index === 0 ? "bg-accent font-semibold text-accent-foreground" : "text-muted-foreground")}>{index + 1}</span>
+                        <span className="min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere]">{row.name}</span>
+                        <strong className="tnum shrink-0 text-sm font-semibold">{formatMonthlyCny(row.cny)}</strong>
+                        <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+                      </button>
+                    </Dialog.Close>
+                  </li>
+                ))}
+              </ol>
+            ) : <p className="px-4 py-9 text-center text-sm text-muted-foreground">{empty}</p>}
+          </Glass>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

@@ -37,6 +37,7 @@ import {
   uptime,
 } from "@/lib/format"
 import { useI18n } from "@/lib/i18n"
+import { nextTrafficReset } from "@/lib/traffic-reset"
 import { cn } from "@/lib/utils"
 
 const FLAGS = Object.fromEntries(
@@ -142,6 +143,24 @@ function trafficFoot(node: Node) {
   return node.traffic_limit > 0
     ? pair(monthUsage(node), node.traffic_limit, node.traffic_base)
     : `${bytes(monthUsage(node), undefined, node.traffic_base)} / ${FOREVER}`
+}
+
+function TrafficReset({ node }: { node: Node }) {
+  const { tr } = useI18n()
+  const next = nextTrafficReset(node)
+  if (!next) return null
+
+  return (
+    <div className="tnum mt-1 flex flex-wrap items-baseline gap-x-1.5 text-[11px] leading-4 text-muted-foreground">
+      <span className="whitespace-nowrap">
+        {tr("重置", "Reset")} <time dateTime={next.date} title={next.date}>{next.date.slice(5)}</time>
+      </span>
+      <span className={cn("whitespace-nowrap", next.days <= 3 && "font-semibold text-foreground")}>
+        {next.days === 0 ? tr("今天重置", "Today")
+          : tr(`剩余 ${next.days} 天`, `${next.days}d left`)}
+      </span>
+    </div>
+  )
 }
 
 export function Expiry({ node }: { node: Node }) {
@@ -546,6 +565,7 @@ export function NodeCard({
               tone="blue"
               empty={FOREVER}
               foot={trafficFoot(node)}
+              detail={<TrafficReset node={node} />}
             />
           </div>
 
@@ -614,6 +634,7 @@ export function NodeCard({
             "尚未收到节点首次上报。请在管理后台复制 Agent 安装命令并在目标服务器执行。",
             "No metrics reported yet. Copy the Agent install command from the admin panel and run it on your server.",
           )}
+          <TrafficReset node={node} />
         </div>
       )}
     </Card>
@@ -690,6 +711,8 @@ export function NodeCompactCard({
             ))}
           </div>
 
+          <TrafficReset node={node} />
+
           {showPing && pingSummary && pingSummary.health !== "empty" && (
             <div
               onClick={(e) => {
@@ -729,7 +752,10 @@ export function NodeCompactCard({
           </div>
         </>
       ) : (
-        <p className="text-xs text-muted-foreground">{tr("等待节点首次连接上报…", "Waiting for first agent report…")}</p>
+        <div>
+          <p className="text-xs text-muted-foreground">{tr("等待节点首次连接上报…", "Waiting for first agent report…")}</p>
+          <TrafficReset node={node} />
+        </div>
       )}
     </Card>
   )

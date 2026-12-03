@@ -84,6 +84,10 @@ export type Node = {
   traffic_limit: number
   traffic_mode: string
   traffic_reset_day: number
+  traffic_reset_time?: string
+  traffic_timezone?: string
+  /** UTC offset of the merchant calendar at `valuation_at` (Hub local if unset). */
+  billing_timezone?: string
   total_rx: number
   total_tx: number
   month_rx: number

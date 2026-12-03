@@ -10,6 +10,11 @@
  * ============================================================================ */
 :root {
   --radius: 0.875rem;
+  --lg-foreground: var(--foreground);
+  /* Glisse filled buttons use white text in both modes. */
+  --lg-fill: #1d4ed8;
+  --lg-on: var(--primary);
+  --lg-press-stretch: none;
 
   /* Light Mode Surfaces (Vibe Daylight Dashboard) */
   --background: #f4f7fb;
@@ -132,6 +137,7 @@
 
 /* Re-brandable Accent Palettes via data-accent attribute */
 :root[data-accent="cyan"] {
+  --lg-fill: #0e667e;
   --primary: #0891b2;
   --ring: #06b6d4;
   --accent: #ecfeff;
@@ -155,6 +161,7 @@
 }
 
 :root[data-accent="teal"] {
+  --lg-fill: #0f665c;
   --primary: #0d9488;
   --ring: #14b8a6;
   --accent: #f0fdfa;
@@ -178,6 +185,7 @@
 }
 
 :root[data-accent="indigo"] {
+  --lg-fill: #4338ca;
   --primary: #4f46e5;
   --ring: #6366f1;
   --accent: #eef2ff;
@@ -251,6 +259,30 @@
 /* Tabular figures keep live numbers from shifting as they update */
 .tnum {
   font-variant-numeric: tabular-nums;
+}
+
+.vibe-glass-button,
+.vibe-view-control {
+  --lg-glass: color-mix(in oklab, var(--card) 86%, transparent);
+  border-radius: 0.75rem;
+  font-size: 0.75rem;
+}
+
+.vibe-glass-button:focus-visible,
+.vibe-quick-tools :is(button, a):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.vibe-quick-tools,
+.vibe-glass-panel {
+  position: fixed;
+  --lg-glass: color-mix(in oklab, var(--card) 94%, transparent);
+  --lg-blur: 14px;
+}
+
+.vibe-glass-panel {
+  color: var(--card-foreground);
 }
 
 /* Vibe Card Elevation */

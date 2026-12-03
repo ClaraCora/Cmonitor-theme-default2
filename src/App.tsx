@@ -1,5 +1,6 @@
 import { ViewportPanel } from "@/components/ViewportPanel"
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react"
+import { Glass, SegmentedControl } from "glisse"
 import {
   Bell,
   Coins,
@@ -100,6 +101,7 @@ function useTheme(siteDefault: "system" | "light" | "dark") {
     hold.textContent = "*,*::before,*::after{transition:none!important}"
     document.head.append(hold)
     document.documentElement.classList.toggle("dark", dark)
+    document.documentElement.dataset.theme = dark ? "dark" : "light"
     void document.body.offsetWidth
     hold.remove()
   }, [dark])
@@ -174,9 +176,14 @@ function DashboardApp({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all")
   const [sortBy, setSortBy] = useState<SortKey>("default")
   const [viewModeOverride, setViewModeOverride] = useState<ViewMode | null>(null)
-  const [settingsOpen, setSettingsOpen] = useState(false)
 
   const viewMode: ViewMode = viewModeOverride ?? config.default_view
+  const viewOptions = [
+    ["grid", tr("卡片", "Cards"), LayoutGrid],
+    ["compact", tr("紧凑", "Compact"), Rows3],
+    ["table", tr("表格", "Table"), LayoutList],
+    ...(config.show_billing ? ([["billing", tr("账单", "Billing"), Coins]] as const) : []),
+  ] as const
 
   // Apply accent color attribute to root
   useEffect(() => {
@@ -503,7 +510,7 @@ function DashboardApp({
             <section className="space-y-3.5">
               {/* Unified Toolbar: Status Filter Pills + Search + Sort + View Mode Switcher */}
               <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-border bg-card px-4 py-2.5">
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div role="group" aria-label={tr("节点状态", "Node status")} className="flex flex-wrap items-center gap-1.5">
                   {(
                     [
                       ["all", tr("全部", "All"), groupNodes.length],
@@ -531,20 +538,16 @@ function DashboardApp({
                       ],
                     ] as const
                   ).map(([key, label, count]) => (
-                    <button
+                    <Button
                       key={key}
-                      type="button"
+                      size="xs"
+                      variant={statusFilter === key ? "default" : "outline"}
+                      aria-pressed={statusFilter === key}
                       onClick={() => setStatusFilter(key)}
-                      className={cn(
-                        "inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors",
-                        statusFilter === key
-                          ? "bg-primary text-primary-foreground"
-                          : "bg-secondary/70 text-muted-foreground hover:text-foreground",
-                      )}
                     >
                       <span>{label}</span>
                       <span className="tnum opacity-80">{count}</span>
-                    </button>
+                    </Button>
                   ))}
                 </div>
 
@@ -555,6 +558,7 @@ function DashboardApp({
                     <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                     <input
                       type="search"
+                      aria-label={tr("搜索节点", "Search nodes")}
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       placeholder={tr(
@@ -587,33 +591,30 @@ function DashboardApp({
                   )}
 
                   {/* View Mode Switcher */}
-                  <div className="inline-flex rounded-lg bg-secondary p-0.5">
-                    {(
-                      [
-                        ["grid", tr("卡片", "Cards"), LayoutGrid],
-                        ["compact", tr("紧凑", "Compact"), Rows3],
-                        ["table", tr("表格", "Table"), LayoutList],
-                        ...(config.show_billing
-                          ? ([["billing", tr("账单", "Billing"), Coins]] as const)
-                          : []),
-                      ] as const
-                    ).map(([mode, label, Icon]) => (
-                      <button
-                        key={mode}
-                        type="button"
+                  <div role="group" aria-label={tr("节点视图", "Node view")}
+                    className="inline-flex rounded-lg bg-secondary p-0.5 md:hidden">
+                    {viewOptions.map(([mode, label, Icon]) => (
+                      <button key={mode} type="button" aria-label={label} aria-pressed={viewMode === mode}
                         onClick={() => setViewModeOverride(mode)}
-                        title={tr(`${label}视图`, `${label} view`)}
-                        className={cn(
-                          "inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors",
-                          viewMode === mode
-                            ? "bg-card text-foreground shadow-2xs"
-                            : "text-muted-foreground hover:text-foreground",
-                        )}
-                      >
-                        <Icon className="size-3.5" />
-                        <span className="hidden md:inline">{label}</span>
+                        className={cn("grid size-8 cursor-pointer place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          viewMode === mode ? "bg-card text-foreground shadow-2xs" : "text-muted-foreground")}>
+                        <Icon aria-hidden="true" className="size-3.5" />
                       </button>
                     ))}
+                  </div>
+                  <div className="hidden md:flex">
+                    <SegmentedControl size="sm" className="vibe-view-control"
+                      aria-label={tr("节点视图", "Node view")}
+                      value={viewMode}
+                      onValueChange={value => setViewModeOverride(value as ViewMode)}
+                      items={viewOptions.map(([mode, label, Icon]) => ({
+                        value: mode,
+                        label: <span className="inline-flex items-center gap-1">
+                          <Icon aria-hidden="true" className="size-3.5" />
+                          {label}
+                        </span>,
+                      }))}
+                    />
                   </div>
                 </div>
               </div>
@@ -694,10 +695,10 @@ function DashboardApp({
       )}
 
       {/* Right-Edge Bottom-Docked Floating Control Capsule (吸附在屏幕右侧边缘靠下方) */}
-      <div
+      <Glass
         role="toolbar"
         aria-label={tr("快捷工具栏", "Quick Toolbar")}
-        className="fixed right-0 bottom-16 z-40 flex flex-col items-center gap-1.5 rounded-l-2xl border border-r-0 border-border/90 bg-card/92 p-1.5 shadow-xl backdrop-blur-md"
+        className="vibe-quick-tools fixed right-0 bottom-16 z-40 flex flex-col items-center gap-1.5 rounded-l-2xl rounded-r-none border border-r-0 border-border/90 p-1.5"
       >
         <button
           type="button"
@@ -723,6 +724,7 @@ function DashboardApp({
               : tr("切换为深色模式", "Switch to Dark Mode")
           }
           aria-label={tr("切换浅色或深色模式", "Toggle light or dark mode")}
+          aria-pressed={dark}
           className="group relative flex size-9 cursor-pointer items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
         >
           {dark ? <Sun className="size-4 text-amber-400" /> : <Moon className="size-4" />}
@@ -732,18 +734,19 @@ function DashboardApp({
         </button>
 
         {me.authed && (
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            title={tr("看板设置", "Dashboard Settings")}
-            aria-label={tr("打开看板设置", "Open dashboard settings")}
-            className="group relative flex size-9 cursor-pointer items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-          >
-            <SlidersHorizontal className="size-4 text-[var(--vibe-blue)]" />
-            <span className="pointer-events-none absolute right-full mr-2.5 hidden whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-white shadow-md group-hover:block dark:bg-slate-800">
-              {tr("看板设置", "Settings")}
-            </span>
-          </button>
+          <SettingsDrawer config={config} onChange={setConfig} trigger={
+            <button
+              type="button"
+              title={tr("看板设置", "Dashboard Settings")}
+              aria-label={tr("打开看板设置", "Open dashboard settings")}
+              className="group relative flex size-9 cursor-pointer items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+            >
+              <SlidersHorizontal className="size-4 text-[var(--vibe-blue)]" />
+              <span className="pointer-events-none absolute right-full mr-2.5 hidden whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-white shadow-md group-hover:block dark:bg-slate-800">
+                {tr("看板设置", "Settings")}
+              </span>
+            </button>
+          } />
         )}
 
         {me.authed && me.admin_url && (
@@ -762,18 +765,8 @@ function DashboardApp({
             </a>
           </>
         )}
-      </div>
+      </Glass>
 
-      {/* Admin-Only Live Theme Settings Drawer */}
-      {me.authed && (
-        <SettingsDrawer
-          open={settingsOpen}
-          authed={me.authed}
-          config={config}
-          onChange={setConfig}
-          onClose={() => setSettingsOpen(false)}
-        />
-      )}
     </div>
   )
 }

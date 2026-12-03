@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react"
+import { Button as GlassButton } from "glisse"
 import { Slot } from "radix-ui"
 import { cva, type VariantProps } from "class-variance-authority"
 
@@ -31,11 +32,24 @@ const buttonVariants = cva(
 
 export function Button({
   className,
-  variant,
-  size,
+  variant = "default",
+  size = "default",
   asChild = false,
+  type,
+  loading,
   ...props
-}: ComponentProps<"button"> & VariantProps<typeof buttonVariants> & { asChild?: boolean }) {
+}: ComponentProps<"button"> & VariantProps<typeof buttonVariants> & { asChild?: boolean; loading?: boolean }) {
+  if (!asChild && (variant === "default" || variant === "outline")) {
+    return <GlassButton
+      data-slot="button"
+      className={cn("vibe-glass-button", className)}
+      size={size === "xs" ? "sm" : "md"}
+      variant={variant === "default" ? "filled" : "glass"}
+      type={type ?? "button"}
+      loading={loading}
+      {...props}
+    />
+  }
   const Comp = asChild ? Slot.Root : "button"
-  return <Comp data-slot="button" className={cn(buttonVariants({ variant, size, className }))} {...props} />
+  return <Comp data-slot="button" className={cn(buttonVariants({ variant, size, className }))} type={asChild ? type : type ?? "button"} {...props} />
 }
