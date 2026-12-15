@@ -60,6 +60,15 @@ export function expiresIn(node: Pick<Node, "expires_in" | "expires_at" | "perman
   return daysUntil(node.expires_at)
 }
 
+export function expiryText(days: number, lang: "zh" | "en"): string {
+  if (days < 0) return lang === "en" ? `Expired ${-days}d ago` : `已过期 ${-days} 天`
+  if (days === 0) return lang === "en" ? "Expires today" : "今天到期"
+  if (days < 365) return lang === "en" ? `In ${days}d` : `${days} 天后到期`
+  const years = Math.floor(days / 365)
+  const rest = days % 365
+  return lang === "en" ? `In ${years}y ${rest}d` : `${years}年${rest}天后到期`
+}
+
 export function monthUsage(node: Pick<Node, "month_used" | "month_rx" | "month_tx" | "traffic_mode">): number {
   if (typeof node.month_used === "number") return node.month_used
   const { month_rx: rx, month_tx: tx } = node

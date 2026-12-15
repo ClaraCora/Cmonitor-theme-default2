@@ -26,6 +26,7 @@ import {
   cpuName,
   cycle,
   expiresIn,
+  expiryText,
   FOREVER,
   money,
   monthUsage,
@@ -164,7 +165,7 @@ function TrafficReset({ node }: { node: Node }) {
 }
 
 export function Expiry({ node }: { node: Node }) {
-  const { tr } = useI18n()
+  const { lang, tr } = useI18n()
   const days = expiresIn(node)
   if (days === null) {
     if (node.permanent === false) {
@@ -189,11 +190,7 @@ export function Expiry({ node }: { node: Node }) {
           : "text-muted-foreground"
   return (
     <span className={cn("tnum text-[11px]", tone)}>
-      {days < 0
-        ? tr(`已过期 ${-days} 天`, `Expired ${-days}d ago`)
-        : days === 0
-          ? tr("今天到期", "Expires today")
-          : tr(`${days} 天后到期`, `In ${days}d`)}
+      {expiryText(days, lang)}
     </span>
   )
 }

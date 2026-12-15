@@ -1,5 +1,5 @@
 import {
-  axisBytes, axisTop, bytes, cpuName, cycle, daysUntil, despike, expiresIn, money, osName, pair, percent, quarters,
+  axisBytes, axisTop, bytes, cpuName, cycle, daysUntil, despike, expiresIn, expiryText, money, osName, pair, percent, quarters,
   RATE_FLOOR, rateAxis, sinceSeen, tickClock, timeTicks, uptime, windows, withGaps,
 } from "./format.ts"
 
@@ -126,6 +126,12 @@ eq(sinceSeen({ last_seen: 1, last_seen_ago: 120 }), 120, "按 hub 的时钟")
 eq(sinceSeen({ last_seen: 100, valuation_at: 220 }), 120, "Cmonitor 使用快照的时钟计算离线时长")
 eq(expiresIn({ expires_at: "2026-01-02", expires_at_epoch: 86400, valuation_at: 10 }), 1, "到期倒计时按 Hub 的时区与时钟计算")
 eq(expiresIn({ permanent: true, expires_at: "2026-01-02" }), null, "永久节点忽略遗留的到期日")
+eq(expiryText(-400, "zh"), "已过期 400 天", "过期时长保留天数")
+eq(expiryText(0, "zh"), "今天到期", "到期当天")
+eq(expiryText(364, "zh"), "364 天后到期", "不足一年")
+eq(expiryText(365, "zh"), "1年0天后到期", "整一年")
+eq(expiryText(3323, "zh"), "9年38天后到期", "多年倒计时")
+eq(expiryText(3610, "en"), "In 9y 325d", "英文多年倒计时")
 eq(sinceSeen({ last_seen: Date.now() / 1000 - 300, last_seen_ago: null }), 0, "hub 说从未上报，不改用浏览器计算")
 eq(Math.round(sinceSeen({ last_seen: Date.now() / 1000 - 300 })), 300, "旧 hub 由浏览器计算")
 
