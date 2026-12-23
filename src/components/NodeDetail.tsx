@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react"
 import {
   Area,
   AreaChart,
-  Brush,
   CartesianGrid,
   ComposedChart,
   Line,
@@ -30,6 +29,7 @@ import {
   Server,
 } from "lucide-react"
 
+import { PingChart } from "@/components/PingChart"
 import { WebsiteLink } from "@/components/WebsiteLink"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -42,7 +42,6 @@ import {
   axisBytes,
   axisTop,
   bytes,
-  clockFor,
   cpuName,
   cycle,
   despike,
@@ -61,6 +60,7 @@ import {
   windows,
   withGaps,
 } from "@/lib/format"
+import { fillPingGaps, groupPings, PING_BUDGET, pingStep, type PingHistory, type PingRow } from "@/lib/ping-history"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
@@ -81,16 +81,7 @@ type Point = {
   procs?: number
 }
 
-type PingPoint = {
-  task_id: number
-  ts: number
-  latency: number | null
-  band?: [number, number]
-  loss?: number
-}
-
-type Probes = Record<string, string>
-type Loss = Record<string, number>
+type History = PingHistory & { metrics: Point[] }
 
 const AXIS = { stroke: "currentColor", fontSize: 11, tickLine: false, axisLine: false }
 
@@ -184,28 +175,20 @@ export function NodeDetail({
   const hours = picked[tab]
   const [smooth, setSmooth] = useState(false)
   const [hiddenProbes, setHiddenProbes] = useState<number[]>([])
-  const [data, setData] = useState<{
-    metrics: Point[]
-    ping: PingPoint[]
-    step?: number
-    probes: Probes
-    loss?: Loss
-  } | null>(null)
+  const [data, setData] = useState<History | null>(null)
   const [failed, setFailed] = useState("")
   const [attempt, setAttempt] = useState(0)
-  const [zoom, setZoom] = useState<[number, number] | null>(null)
+  const step = pingStep(hours, data?.step)
 
   useEffect(() => {
     const controller = new AbortController()
     // oxlint-disable-next-line react/set-state-in-effect
     setData(null)
     // oxlint-disable-next-line react/set-state-in-effect
-    setZoom(null)
-    // oxlint-disable-next-line react/set-state-in-effect
     setFailed("")
-    const points = Math.round(globalThis.innerWidth * (globalThis.devicePixelRatio || 1))
+    const points = tab === "latency" ? PING_BUDGET : Math.round(globalThis.innerWidth * (globalThis.devicePixelRatio || 1))
     const series = tab === "latency" ? "ping" : "metrics"
-    api<{ metrics: Point[]; ping: PingPoint[]; step?: number; probes: Probes; loss?: Loss }>(
+    api<History>(
       `/nodes/${node.id}/metrics?hours=${hours}&points=${points}&series=${series}`, {signal: controller.signal},
     )
       .then((next) => {
@@ -230,58 +213,39 @@ export function NodeDetail({
   const nextNode = currentIdx >= 0 && currentIdx < nodes.length - 1 ? nodes[currentIdx + 1] : null
 
   const pingSeries = useMemo(() => {
-    const rawPing = Array.isArray(data?.ping) ? data.ping : []
-    const validPing = rawPing
-      .filter(
-        (p): p is PingPoint =>
-          Boolean(p) &&
-          typeof p.task_id === "number" &&
-          Number.isFinite(p.task_id) &&
-          typeof p.ts === "number" &&
-          Number.isFinite(p.ts) &&
-          p.ts > 0,
-      )
-      .map((p) => {
-        const lat =
-          typeof p.latency === "number" && Number.isFinite(p.latency) && p.latency >= 0 && p.latency <= 60_000
-            ? p.latency
-            : null
-        return { ...p, latency: lat }
-      })
-
-    return [...new Set(validPing.map((p) => p.task_id))]
-      .map((id) => {
-        const points = validPing.filter((p) => p.task_id === id).sort((a, b) => a.ts - b.ts)
-        const answered = points.map((p) => p.latency).filter((v): v is number => v !== null)
-        const sorted = [...answered].sort((a, b) => a - b)
-        const medianLat =
-          sorted.length > 0 ? Math.round(sorted[Math.floor(sorted.length / 2)]) : null
-        const minLat = sorted.length > 0 ? Math.round(sorted[0]) : null
-        const maxLat = sorted.length > 0 ? Math.round(sorted[sorted.length - 1]) : null
-        const p10 = sorted.length > 0 ? sorted[Math.floor(sorted.length * 0.1)] : 0
-        const p90 = sorted.length > 0 ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.9))] : 0
-        const jitterMs = sorted.length >= 2 ? Math.max(0, Math.round(p90 - p10)) : 0
-        const rawLoss = data?.loss?.[String(id)] ?? data?.loss?.[id]
-        const fallbackLoss =
-          points.length > 0 ? ((points.length - answered.length) / points.length) * 100 : 0
-        const loss =
-          typeof rawLoss === "number" && Number.isFinite(rawLoss)
-            ? Math.min(100, Math.max(0, rawLoss))
-            : fallbackLoss
-        const health = classifyProbeHealth(medianLat, loss, jitterMs)
-        return {
-          id,
-          name: data?.probes?.[id] ?? `${tr("探测", "Probe")} ${id}`,
-          points,
-          loss,
-          medianLat,
-          minLat,
-          maxLat,
-          jitterMs,
-          health,
-        }
-      })
-      .filter((s) => s.points.length > 0)
+    if (!data) return []
+    return [...groupPings(data)].map(([id, points], index) => {
+      const stats = data.stats?.[id]
+      const palette = PALETTE[index % PALETTE.length]
+      const answered = points.map((p) => p.latency).filter((v): v is number => v !== null)
+      const sorted = [...answered].sort((a, b) => a - b)
+      const medianLat =
+        stats?.p50_ms ?? (sorted.length > 0 ? Math.round(sorted[Math.floor(sorted.length / 2)]) : null)
+      const minLat = sorted.length > 0 ? Math.round(sorted[0]) : null
+      const maxLat = sorted.length > 0 ? Math.round(sorted[sorted.length - 1]) : null
+      const p10 = sorted.length > 0 ? sorted[Math.floor(sorted.length * 0.1)] : 0
+      const p90 = sorted.length > 0 ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.9))] : 0
+      const jitterMs = sorted.length >= 2 ? Math.max(0, Math.round(p90 - p10)) : 0
+      const rawLoss = stats?.loss_pct ?? data.loss?.[id]
+      const loss = typeof rawLoss === "number" && Number.isFinite(rawLoss)
+        ? Math.min(100, Math.max(0, rawLoss))
+        : points.length ? points.reduce((sum, p) => sum + (p.loss ?? 0), 0) / points.length : 0
+      const health = classifyProbeHealth(medianLat, loss, jitterMs)
+      return {
+        id,
+        color: palette.stroke,
+        dash: palette.dash,
+        errors: stats?.error_count ?? 0,
+        name: data.probes?.[id] ?? `${tr("探测", "Probe")} ${id}`,
+        points,
+        loss,
+        medianLat,
+        minLat,
+        maxLat,
+        jitterMs,
+        health,
+      }
+    })
   }, [data, tr])
 
   const metricRows = useMemo(() => {
@@ -356,18 +320,16 @@ export function NodeDetail({
     () => pingSeries.filter((s) => !hiddenProbes.includes(s.id)),
     [pingSeries, hiddenProbes],
   )
-  const style = (id: number) => PALETTE[pingSeries.findIndex((p) => p.id === id) % PALETTE.length]
 
   const pingRows = useMemo(() => {
-    type Row = { ts: number } & Record<string, number | [number, number] | null>
-    const rows = new Map<number, Row>()
+    const rows = new Map<number, PingRow>()
     for (const s of pingSeries) {
       const windowSize = despikeWindow(s.points)
       const smoothed = despike(s.points.map((p) => p.latency), windowSize)
       const lo = despike(s.points.map((p) => p.band?.[0] ?? p.latency), windowSize)
       const hi = despike(s.points.map((p) => p.band?.[1] ?? p.latency), windowSize)
       s.points.forEach((p, i) => {
-        const row: Row = rows.get(p.ts) ?? { ts: p.ts * 1_000 }
+        const row: PingRow = rows.get(p.ts) ?? { ts: p.ts * 1_000 }
         row[`t${s.id}`] = p.latency
         row[`s${s.id}`] = smoothed[i]
         row[`l${s.id}`] = p.loss ?? 0
@@ -380,8 +342,8 @@ export function NodeDetail({
         rows.set(p.ts, row)
       })
     }
-    return [...rows.values()].sort((a, b) => a.ts - b.ts)
-  }, [pingSeries])
+    return fillPingGaps(rows, step)
+  }, [pingSeries, step])
 
   const timeAxis = (rows: { ts: number }[], from = 0, to = rows.length - 1) => {
     const ticks = rows.length ? timeTicks(rows[from].ts, rows[to].ts) : []
@@ -400,12 +362,13 @@ export function NodeDetail({
   const diskPct = m ? percent(m.disk_used, m.disk_total) : 0
   const trafficPct = node.traffic_limit > 0 ? percent(monthUsage(node), node.traffic_limit) : 0
 
-  // Overall median across shown probes for the Edge Latency sidebar
   const fleetMedianLatency = useMemo(() => {
-    const valid = shownProbes.map((p) => p.medianLat).filter((v): v is number => v !== null)
+    const valid = shownProbes.map((p) => p.medianLat).filter((v): v is number => v !== null).sort((a, b) => a - b)
     if (valid.length === 0) return null
-    return Math.round(valid.reduce((a, b) => a + b, 0) / valid.length)
+    const middle = Math.floor(valid.length / 2)
+    return valid.length % 2 ? valid[middle] : Math.round((valid[middle - 1] + valid[middle]) / 2)
   }, [shownProbes])
+  const hasSamples = shownProbes.some((p) => p.points.length > 0)
 
   const tabs = [
     { key: "resources" as const, label: tr("系统资源", "System Resources") },
@@ -794,8 +757,7 @@ export function NodeDetail({
             {tr("该时间窗口内暂无网络延迟探测记录", "No latency probe records in this time window")}
           </Card>
         ) : (
-          /* Vibe "Edge Latency" Split Card */
-          <Card className="p-5">
+          <Card className="p-3 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3.5">
               <div className="flex items-center gap-2">
                 <Radio className="size-4 text-[var(--vibe-blue)]" />
@@ -803,32 +765,24 @@ export function NodeDetail({
                   {tr("多线延迟与丢包", "Edge Latency & Packet Loss")}
                 </h3>
               </div>
-              <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-1">
-                  <span className="size-2 rounded-full bg-emerald-500" /> {tr("优良", "Optimal")} (&lt;60ms)
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="size-2 rounded-full bg-[var(--vibe-blue)]" /> {tr("正常", "Normal")} (60–150ms)
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="size-2 rounded-full bg-amber-500" /> {tr("波动", "Jitter")} (&gt;150ms / ≥1%)
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="size-2 rounded-full bg-rose-500" /> {tr("告警", "Alert")} (≥10% {tr("丢包", "Loss")})
-                </span>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                <span className="inline-flex items-center gap-1"><span className="h-2.5 w-3 rounded-sm bg-[var(--vibe-teal)] opacity-40" />{tr("无丢包", "No loss")}</span>
+                <span className="inline-flex items-center gap-1"><span className="h-1.5 w-3 rounded-full bg-[var(--vibe-amber)]" />{tr("部分丢包", "Partial loss")}</span>
+                <span className="inline-flex items-center gap-1"><span className="h-2.5 w-3 rounded-sm bg-[var(--vibe-rose)]" />{tr("全部超时", "Timeout")}</span>
+                <span className="inline-flex items-center gap-1"><span className="vibe-hatch h-2.5 w-3 rounded-sm bg-secondary" />{tr("无记录", "No data")}</span>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-5 pt-2 lg:grid-cols-[276px_minmax(0,1fr)]">
+            <div className="grid grid-cols-1 gap-4 pt-1 lg:grid-cols-[296px_minmax(0,1fr)]">
               {/* Left Sidebar inside Edge Latency Card */}
-              <div className="flex flex-col justify-between rounded-2xl bg-card-subtle p-4">
+              <div className="flex min-w-0 flex-col justify-between rounded-2xl bg-card-subtle p-3 max-lg:order-last sm:p-4">
                 <div>
                   <div className="text-xs text-muted-foreground">
                     {tr("中位响应延迟", "Median Response Latency")}
                   </div>
                   <div className="mt-1 flex items-baseline gap-2">
                     <span className="tnum text-3xl font-bold tracking-tight">
-                      {fleetMedianLatency !== null ? `${fleetMedianLatency} ms` : tr("超时", "Timeout")}
+                      {fleetMedianLatency !== null ? `${fleetMedianLatency} ms` : hasSamples ? tr("超时", "Timeout") : "—"}
                     </span>
                     <Badge variant="emerald" className="text-[11px]">
                       {tr(`${shownProbes.length} 线路`, `${shownProbes.length} Probes`)}
@@ -850,12 +804,12 @@ export function NodeDetail({
                     {pingSeries.map((s) => {
                       const shown = !hiddenProbes.includes(s.id)
                       const lat = s.medianLat ?? 0
-                      const barPct = s.medianLat === null ? 100 : Math.min(100, Math.max(6, (lat / 260) * 100))
-                      const healthTag =
+                      const barPct = !s.points.length ? 0 : s.medianLat === null ? 100 : Math.min(100, Math.max(6, (lat / 260) * 100))
+                      const healthTag = !s.points.length ? tr("探测错误", "Error") :
                         s.health === "critical"
                           ? s.medianLat === null
                             ? tr("超时", "Timeout")
-                            : tr("高丢包", "High Loss")
+                            : s.loss >= 10 ? tr("高丢包", "High Loss") : tr("高延迟", "High latency")
                           : s.health === "jitter"
                             ? tr("波动", "Jitter")
                             : s.health === "good"
@@ -883,11 +837,11 @@ export function NodeDetail({
                             !shown && "opacity-45",
                           )}
                         >
-                          <div className="flex items-center justify-between gap-2 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                             <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold">
                               <span
                                 className="size-2.5 shrink-0 rounded-[3px]"
-                                style={{ backgroundColor: style(s.id).stroke }}
+                                style={{ backgroundColor: s.color }}
                               />
                               <span className="truncate">{s.name}</span>
                               <span className={cn("shrink-0 text-[10px] font-medium", healthColor)}>
@@ -895,15 +849,15 @@ export function NodeDetail({
                               </span>
                             </span>
                             <span className="tnum shrink-0 font-semibold">
-                              {s.medianLat !== null ? `${s.medianLat} ms` : tr("超时", "Timeout")}
+                              {s.medianLat !== null ? `${s.medianLat} ms` : s.points.length ? tr("超时", "Timeout") : "—"}
                               {s.loss > 0 && (
                                 <span
                                   className={cn(
                                     "ml-1 text-[11px] font-normal",
-                                    s.loss >= 10 ? "font-semibold text-rose-500" : "text-amber-500",
+                                    s.loss >= 10 ? "font-semibold text-rose-700 dark:text-rose-300" : "text-amber-800 dark:text-amber-300",
                                   )}
                                 >
-                                  · {tr("丢", "Loss")} {s.loss < 1 ? "<1" : Math.round(s.loss)}%
+                                  · {tr("丢", "Loss")} {s.loss < 0.01 ? "<0.01" : Number(s.loss.toFixed(2))}%
                                 </span>
                               )}
                             </span>
@@ -914,12 +868,15 @@ export function NodeDetail({
                               style={{
                                 width: `${barPct}%`,
                                 backgroundColor:
-                                  s.medianLat === null ? "rgb(244 63 94)" : style(s.id).stroke,
+                                  s.medianLat === null ? "rgb(244 63 94)" : s.color,
                               }}
                             />
                           </div>
+                          {s.errors > 0 && <div className="mt-1 text-[11px] text-muted-foreground">
+                            {tr(`探测错误 ${s.errors} 次，不计入丢包`, `${s.errors} probe errors excluded from loss`)}
+                          </div>}
                           {s.minLat !== null && s.maxLat !== null && (
-                            <div className="tnum mt-1 flex justify-between text-[10px] text-muted-foreground">
+                            <div className="tnum mt-1 flex flex-wrap justify-between gap-1 text-[10px] text-muted-foreground">
                               <span>
                                 {tr("最低", "Min")} {s.minLat} ms
                               </span>
@@ -939,90 +896,20 @@ export function NodeDetail({
 
                 <div className="mt-4 border-t pt-2.5 text-[11px] text-muted-foreground">
                   {tr(
-                    "拖动底部时间轴滑块可局部放大查看抖动细节",
-                    "Drag the bottom timeline brush to zoom into jitter intervals",
+                    "点击色带定位最近的丢包时段，拖动图表底部滑块可缩放。",
+                    "Select a strip to locate the nearest loss. Drag the handles below the chart to zoom.",
                   )}
                 </div>
               </div>
 
-              {/* Right Main Latency Chart */}
-              <div className="h-[360px] min-w-0 w-full text-muted-foreground">
-                {shownProbes.length === 0 ? (
-                  <div className="flex h-full items-center justify-center text-sm">
-                    {tr("请至少在左侧勾选一条探测线路", "Select at least one probe target on the left")}
-                  </div>
-                ) : fleetMedianLatency === null ? (
-                  <div className="flex h-full flex-col items-center justify-center gap-1.5 rounded-2xl border border-rose-500/25 bg-rose-500/5 p-6 text-center">
-                    <span className="text-sm font-semibold text-rose-500">
-                      {tr("所选探测线路在该时间窗口内全部超时 (100% 丢包)", "All selected probes timed out (100% packet loss) in this window")}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {tr("请检查目标端口连通性或切换其他时间范围查看历史记录", "Verify target port reachability or switch to a wider time window")}
-                    </span>
-                  </div>
-                ) : (
-                  <ResponsiveContainer>
-                    <ComposedChart data={pingRows}>
-                      <CartesianGrid strokeDasharray="3 3" className="stroke-border" vertical={false} />
-                      <XAxis
-                        {...timeAxis(
-                          pingRows,
-                          Math.min(zoom?.[0] ?? 0, pingRows.length - 1),
-                          Math.min(zoom?.[1] ?? pingRows.length - 1, pingRows.length - 1),
-                        )}
-                      />
-                      <YAxis unit="ms" width={54} domain={["auto", "auto"]} {...AXIS} />
-                      <Tooltip
-                        {...TOOLTIP}
-                        formatter={(v, name, item) => {
-                          if (v === null || v === undefined || !Number.isFinite(Number(v))) {
-                            return [tr("超时 (100% 丢包)", "Timeout (100% Loss)"), name]
-                          }
-                          const loss = Number(item?.payload?.[`l${String(item.dataKey).slice(1)}`] ?? 0)
-                          return [
-                            `${Math.round(Number(v))} ms${loss > 0 ? ` · ${tr("丢包", "Loss")} ${loss}%` : ""}`,
-                            name,
-                          ]
-                        }}
-                      />
-                      {shownProbes.length === 1 &&
-                        shownProbes.map((s) => (
-                          <Area
-                            key={`band${s.id}`}
-                            dataKey={`${smooth ? "c" : "b"}${s.id}`}
-                            stroke="none"
-                            fill={style(s.id).stroke}
-                            fillOpacity={0.18}
-                            isAnimationActive={false}
-                            tooltipType="none"
-                            legendType="none"
-                            connectNulls
-                          />
-                        ))}
-                      {shownProbes.map((s) => (
-                        <Line
-                          key={s.id}
-                          dataKey={`${smooth ? "s" : "t"}${s.id}`}
-                          name={s.name}
-                          stroke={style(s.id).stroke}
-                          strokeDasharray={style(s.id).dash}
-                          {...SERIES}
-                          connectNulls
-                        />
-                      ))}
-                      <Brush
-                        dataKey="ts"
-                        height={24}
-                        travellerWidth={8}
-                        tickFormatter={clockFor(hours)}
-                        className="fill-muted"
-                        stroke="var(--muted-foreground)"
-                        onChange={(r) => setZoom([r.startIndex ?? 0, r.endIndex ?? pingRows.length - 1])}
-                      />
-                    </ComposedChart>
-                  </ResponsiveContainer>
-                )}
-              </div>
+              {hasSamples ? (
+                <PingChart key={shownProbes.map((p) => p.id).join(",")} probes={shownProbes} rows={pingRows}
+                  stepMs={step * 1000} hours={hours} smooth={smooth} />
+              ) : (
+                <div className="flex min-h-32 items-center justify-center text-sm text-muted-foreground">
+                  {shownProbes.length ? tr("所选线路暂无有效探测记录", "No valid samples for these probes") : tr("请至少选择一条探测线路", "Select at least one probe")}
+                </div>
+              )}
             </div>
           </Card>
         )

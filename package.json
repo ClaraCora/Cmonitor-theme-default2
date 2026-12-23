@@ -1,13 +1,13 @@
 {
   "name": "cmonitor-theme-default2",
   "private": true,
-  "version": "1.0.8",
+  "version": "1.0.9",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "test": "node src/lib/format.test.ts && node src/lib/api.test.ts && node src/lib/tags.test.ts && node src/lib/trafficRanking.test.ts && node src/lib/traffic-reset.test.ts && node src/lib/weekly-traffic.test.ts && node src/lib/monthlyCost.test.ts && node src/lib/exchange.test.ts",
+    "test": "node src/lib/format.test.ts && node src/lib/api.test.ts && node src/lib/ping-history.test.ts && node src/lib/tags.test.ts && node src/lib/trafficRanking.test.ts && node src/lib/traffic-reset.test.ts && node src/lib/weekly-traffic.test.ts && node src/lib/monthlyCost.test.ts && node src/lib/exchange.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {
