@@ -54,7 +54,10 @@ export function BillingView({
   const permanentCount = nodes.filter((n) => n.permanent !== false && expiresIn(n) === null).length
 
   // 3. Traffic Quota Leaderboard
-  const byTraffic = [...nodes].sort((a, b) => monthUsage(b) - monthUsage(a))
+  const byTraffic = nodes
+    .map((node) => ({ node, used: monthUsage(node) }))
+    .sort((a, b) => b.used - a.used)
+  const quotaTitle = tr("月度流量配额排行", "Monthly Quota Utilization")
 
   return (
     <div className="space-y-4">
@@ -140,74 +143,75 @@ export function BillingView({
       {/* Main Split: Traffic Quota Consumption vs Renewal Schedule */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Left: Monthly Traffic Quota Utilization (7 cols) */}
-        <Card className="p-5 lg:col-span-7">
-          <div className="flex items-center justify-between">
+        <Card className="min-w-0 p-3.5 sm:p-5 lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Gauge className="size-4 text-[var(--vibe-blue)]" />
-              <h3 className="text-sm font-semibold">
-                {tr("月度流量配额排行", "Monthly Quota Utilization")}
-              </h3>
+              <h3 className="text-sm font-semibold">{quotaTitle}</h3>
+              <Badge className="tnum">{tr(`${byTraffic.length} 台`, `${byTraffic.length} nodes`)}</Badge>
             </div>
             <span className="text-xs text-muted-foreground">
-              {tr("按节点计费规则统计", "Calculated by node traffic mode")}
+              {tr("按本月计费流量降序", "Highest billed traffic first")}
             </span>
           </div>
 
-          <div className="mt-2 space-y-3">
-            {byTraffic.slice(0, 12).map((n) => {
-              const used = monthUsage(n)
+          {byTraffic.length === 0 && (
+            <p className="py-8 text-center text-sm text-muted-foreground">{tr("暂无符合条件的节点", "No matching nodes")}</p>
+          )}
+          <ol aria-label={quotaTitle} className="mt-2 space-y-2.5">
+            {byTraffic.map(({ node: n, used }, index) => {
               const pct = n.traffic_limit > 0 ? percent(used, n.traffic_limit) : null
-              const barW = pct !== null ? Math.min(100, Math.max(2, pct)) : 18
               return (
-                <div
-                  key={n.id}
-                  onClick={() => onSelectNode(n.id)}
-                  className="group cursor-pointer rounded-xl bg-card-subtle p-3 transition-colors hover:bg-secondary/70"
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Country node={n} />
-                      <span className="truncate font-semibold text-foreground">{n.name}</span>
-                      <span className="rounded bg-card px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                        {trafficModeLabel(n.traffic_mode, lang)}
-                      </span>
-                      {n.traffic_reset_day > 0 && (
-                        <span className="hidden text-[10px] text-muted-foreground sm:inline">
-                          {tr(`每月 ${n.traffic_reset_day} 日重置`, `Resets Day ${n.traffic_reset_day}`)}
+                <li key={n.id}>
+                  <button
+                    type="button"
+                    onClick={() => onSelectNode(n.id)}
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-xl bg-card-subtle px-2.5 py-3 text-left text-xs transition-colors hover:bg-secondary/70 focus-visible:ring-2 focus-visible:ring-ring sm:px-3"
+                  >
+                    <span aria-hidden="true" className={cn("tnum grid size-7 shrink-0 place-items-center rounded-lg",
+                      index === 0 ? "bg-accent font-semibold text-accent-foreground" : "text-muted-foreground")}>
+                      {index + 1}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                        <span className="flex min-w-0 flex-1 basis-60 items-center gap-2">
+                          <Country node={n} />
+                          <span className="truncate font-semibold text-foreground" title={n.name}>{n.name}</span>
+                          <span className="shrink-0 rounded bg-card px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                            {trafficModeLabel(n.traffic_mode, lang)}
+                          </span>
+                          {n.traffic_reset_day > 0 && (
+                            <span className="hidden shrink-0 text-[10px] text-muted-foreground sm:inline">
+                              {tr(`每月 ${n.traffic_reset_day} 日重置`, `Resets Day ${n.traffic_reset_day}`)}
+                            </span>
+                          )}
                         </span>
-                      )}
-                    </div>
-                    <div className="tnum flex shrink-0 items-center gap-2">
-                      <span className="font-medium text-foreground">
-                        {n.traffic_limit > 0 ? pair(used, n.traffic_limit, n.traffic_base) : `${bytes(used, undefined, n.traffic_base)} / ${FOREVER}`}
+                        <span className="tnum flex flex-wrap items-center justify-between gap-x-2 gap-y-1 max-sm:w-full">
+                          <span className="font-medium text-foreground">
+                            {pct === null ? `${bytes(used, undefined, n.traffic_base)} / ${FOREVER}` : pair(used, n.traffic_limit, n.traffic_base)}
+                          </span>
+                          {pct !== null && (
+                            <Badge variant={pct >= 90 ? "rose" : pct >= 75 ? "amber" : "blue"} className="text-[10px]">
+                              {pct.toFixed(1)}%
+                            </Badge>
+                          )}
+                        </span>
                       </span>
                       {pct !== null && (
-                        <Badge
-                          variant={pct >= 90 ? "rose" : pct >= 75 ? "amber" : "blue"}
-                          className="text-[10px]"
-                        >
-                          {pct.toFixed(1)}%
-                        </Badge>
+                        <span className="mt-2 block h-2 overflow-hidden rounded-full bg-[var(--track)]">
+                          <span
+                            className={cn("block h-full rounded-full transition-[width] duration-500",
+                              pct >= 90 ? "bg-rose-500" : pct >= 75 ? "bg-amber-500" : "bg-[var(--vibe-blue)]")}
+                            style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+                          />
+                        </span>
                       )}
-                    </div>
-                  </div>
-                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--track)]">
-                    <div
-                      className={cn(
-                        "h-full rounded-full transition-all duration-500",
-                        pct !== null && pct >= 90
-                          ? "bg-rose-500"
-                          : pct !== null && pct >= 75
-                            ? "bg-amber-500"
-                            : "bg-[var(--vibe-blue)]",
-                      )}
-                      style={{ width: `${barW}%` }}
-                    />
-                  </div>
-                </div>
+                    </span>
+                  </button>
+                </li>
               )
             })}
-          </div>
+          </ol>
         </Card>
 
         {/* Right: Renewal & Billing Schedule (5 cols) */}

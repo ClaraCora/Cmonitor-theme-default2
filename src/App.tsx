@@ -25,7 +25,7 @@ import { Summary } from "@/components/Summary"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { api, groupsOf, setHistoryPresets, useNodes, usePingSummaries } from "@/lib/api"
-import { defaultConfig, loadConfig, type ThemeConfig } from "@/lib/config"
+import { loadConfig, type ThemeConfig } from "@/lib/config"
 import { expiresIn, monthUsage, percent } from "@/lib/format"
 import { I18nProvider, useI18n } from "@/lib/i18n"
 import { hasTag, parsePresetTags, presetHistoryKey } from "@/lib/tags"
@@ -121,23 +121,11 @@ function useTheme(siteDefault: "system" | "light" | "dark") {
 }
 
 export default function App() {
-  const [config, setConfig] = useState<ThemeConfig>(defaultConfig)
-  const [configLoaded, setConfigLoaded] = useState(false)
-
-  useEffect(() => {
-    void loadConfig().then((cfg) => {
-      setConfig(cfg)
-      setConfigLoaded(true)
-    })
-  }, [])
+  const [config, setConfig] = useState(loadConfig)
 
   return (
     <I18nProvider defaultLanguage={config.language}>
-      <DashboardApp
-        config={config}
-        setConfig={setConfig}
-        configLoaded={configLoaded}
-      />
+      <DashboardApp config={config} setConfig={setConfig} />
     </I18nProvider>
   )
 }
@@ -145,11 +133,9 @@ export default function App() {
 function DashboardApp({
   config,
   setConfig,
-  configLoaded,
 }: {
   config: ThemeConfig
   setConfig: (next: ThemeConfig) => void
-  configLoaded: boolean
 }) {
   const { isEn, toggleLang, tr } = useI18n()
   const [me, setMe] = useState<Me | null>(null)
@@ -429,7 +415,7 @@ function DashboardApp({
               </button>
             </div>
           )
-        ) : !nodes || !configLoaded ? (
+        ) : !nodes ? (
           <div className="space-y-4">
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
               {[0, 1, 2, 3].map((i) => (

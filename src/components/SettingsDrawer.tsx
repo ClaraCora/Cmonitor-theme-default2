@@ -4,13 +4,7 @@ import { Check, Languages, RotateCcw, Save, SlidersHorizontal, X } from "lucide-
 import { Dialog } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
-import {
-  allManifestItems,
-  defaultConfig,
-  saveConfig,
-  usesBrowserConfig,
-  type ThemeConfig,
-} from "@/lib/config"
+import { allManifestItems, defaultConfig, saveConfig, type ThemeConfig } from "@/lib/config"
 import { useI18n } from "@/lib/i18n"
 
 const FIELD_LABELS_EN: Record<string, { label: string; help: string }> = {
@@ -82,7 +76,6 @@ export function SettingsDrawer({
   onChange: (next: ThemeConfig) => void
 }) {
   const { lang, setLang, tr } = useI18n()
-  const [saving, setSaving] = useState(false)
   const [status, setStatus] = useState<{ type: "ok" | "err"; text: string } | null>(null)
   const fieldIdPrefix = useId()
 
@@ -94,27 +87,18 @@ export function SettingsDrawer({
     onChange({ ...config, [key]: value })
   }
 
-  const handleSave = async () => {
-    setSaving(true)
-    setStatus(null)
+  const handleSave = () => {
     try {
-      await saveConfig(config as unknown as Record<string, unknown>)
+      saveConfig(config)
       setStatus({
         type: "ok",
-        text: usesBrowserConfig()
-          ? tr("设置已保存到当前浏览器", "Settings saved in this browser")
-          : tr("配置已保存，全站即时生效", "Saved for all visitors"),
+        text: tr("设置已保存到当前浏览器", "Settings saved in this browser"),
       })
-    } catch (e) {
+    } catch {
       setStatus({
         type: "err",
-        text:
-          e instanceof Error
-            ? e.message
-            : tr("保存失败，请稍后重试", "Could not save settings. Please try again."),
+        text: tr("保存失败，请检查浏览器的存储权限和可用空间", "Could not save settings. Check browser storage permissions and available space."),
       })
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -140,9 +124,7 @@ export function SettingsDrawer({
                     {tr("Vibe 看板设置", "Vibe Theme Settings")}
                   </Dialog.Title>
                   <Dialog.Description className="text-[11px] text-muted-foreground">
-                    {usesBrowserConfig()
-                      ? tr("设置仅在当前浏览器生效", "Changes apply to this browser")
-                      : tr("管理员专属配置，保存后全站生效", "Save settings for all visitors")}
+                    {tr("设置仅在当前浏览器生效", "Changes apply to this browser")}
                   </Dialog.Description>
                 </div>
               </div>
@@ -265,9 +247,8 @@ export function SettingsDrawer({
                 <Button variant="outline" size="sm" onClick={handleReset}>
                   <RotateCcw className="size-3.5" /> {tr("恢复默认", "Reset Defaults")}
                 </Button>
-                <Button size="sm" onClick={handleSave} loading={saving}>
-                  <Save className="size-3.5" />{" "}
-                  {saving ? tr("保存中…", "Saving…") : usesBrowserConfig() ? tr("保存本机设置", "Save preferences") : tr("保存站点配置", "Save Site Config")}
+                <Button size="sm" onClick={handleSave}>
+                  <Save className="size-3.5" /> {tr("保存本机设置", "Save preferences")}
                 </Button>
               </div>
             </div>

@@ -47,65 +47,36 @@ function fits(field: ConfigField, value: unknown): boolean {
 }
 
 export const allManifestItems = manifest.config as ConfigField[]
-export const fields = allManifestItems.filter((f): f is ConfigField & { key: string } => f.type !== "title" && typeof f.key === "string")
+const fields = allManifestItems.filter((f): f is ConfigField & { key: keyof ThemeConfig } => f.type !== "title" && typeof f.key === "string")
+
+function resolveConfig(saved: Record<string, unknown>): ThemeConfig {
+  return Object.fromEntries(fields.map((f) => [f.key, fits(f, saved[f.key]) ? saved[f.key] : f.default])) as ThemeConfig
+}
 
 export function defaultConfig(): ThemeConfig {
-  return Object.fromEntries(fields.map((f) => [f.key, f.default])) as unknown as ThemeConfig
+  return resolveConfig({})
 }
 
-const configUrl = `/api/themes/${manifest.short}/config`
 const storageKey = `cmonitor.theme.${manifest.short}.config.v1`
-let browserOnly = false
 
-export function usesBrowserConfig(): boolean {
-  return browserOnly
-}
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}
-}
-
-async function readOverrides(): Promise<Record<string, unknown>> {
-  if (!browserOnly) {
-    const response = await fetch(configUrl, { signal: AbortSignal.timeout(6000), cache: "no-store" })
-    if (response.ok) return record(await response.json())
-    // Cmonitor has no per-theme settings API. A temporary service error
-    // must not silently switch a Hub with site-wide settings to local saves.
-    if (response.status !== 404 && response.status !== 405) throw new Error(`HTTP ${response.status}`)
-    browserOnly = true
-  }
+function readOverrides(): Record<string, unknown> {
   try {
-    return record(JSON.parse(localStorage.getItem(storageKey) || "{}"))
+    const value: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "{}")
+    return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}
   } catch {
     return {}
   }
 }
 
-export async function loadConfig(): Promise<ThemeConfig> {
-  try {
-    const saved = await readOverrides()
-    const pick = (f: ConfigField & { key: string }) => (fits(f, saved[f.key]) ? saved[f.key] : f.default)
-    return Object.fromEntries(fields.map((f) => [f.key, pick(f)])) as unknown as ThemeConfig
-  } catch {
-    return defaultConfig()
-  }
+export function loadConfig(): ThemeConfig {
+  return resolveConfig(readOverrides())
 }
 
-export async function saveConfig(values: Record<string, unknown>): Promise<void> {
-  const next = await readOverrides()
+export function saveConfig(values: ThemeConfig): void {
+  const next = readOverrides()
   for (const f of fields) {
     if (!fits(f, values[f.key]) || values[f.key] === f.default) delete next[f.key]
     else next[f.key] = values[f.key]
   }
-  if (browserOnly) {
-    localStorage.setItem(storageKey, JSON.stringify(next))
-    return
-  }
-  const res = await fetch(configUrl, {
-    method: "PUT",
-    signal: AbortSignal.timeout(10_000),
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(next),
-  })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  localStorage.setItem(storageKey, JSON.stringify(next))
 }
