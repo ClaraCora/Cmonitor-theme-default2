@@ -47,11 +47,18 @@ export function BillingView({
   }
   const currencyList = [...byCurrency.values()]
 
-  // 2. Expiring & Renewal Timeline sorted by expires_in ascending
-  const withExpiry = [...nodes]
-    .filter((n) => expiresIn(n) !== null)
-    .sort((a, b) => (expiresIn(a) ?? 99999) - (expiresIn(b) ?? 99999))
-  const permanentCount = nodes.filter((n) => n.permanent !== false && expiresIn(n) === null).length
+  const renewals = nodes
+    .map((node) => {
+      const days = expiresIn(node)
+      return { node, days, permanent: days === null && node.permanent !== false }
+    })
+    .sort((a, b) => {
+      if (a.days === null && b.days === null) return Number(a.permanent) - Number(b.permanent)
+      return (a.days ?? Infinity) - (b.days ?? Infinity)
+    })
+  const dueCount = renewals.filter(({ days }) => days !== null && days <= 14).length
+  const expiredCount = renewals.filter(({ days }) => days !== null && days < 0).length
+  const permanentCount = renewals.filter(({ permanent }) => permanent).length
 
   // 3. Traffic Quota Leaderboard
   const byTraffic = nodes
@@ -116,19 +123,14 @@ export function BillingView({
             <CalendarClock className="size-4 text-[var(--vibe-teal)]" />
           </div>
           <div className="tnum text-2xl font-bold">
-            {withExpiry.filter((n) => (expiresIn(n) ?? 999) <= 14).length}{" "}
+            {dueCount}{" "}
             <span className="text-sm font-normal text-muted-foreground">
               {tr("台 (14天内)", "nodes (14d)")}
             </span>
           </div>
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Badge
-              variant={withExpiry.some((n) => (expiresIn(n) ?? 1) < 0) ? "rose" : "emerald"}
-            >
-              {tr(
-                `${withExpiry.filter((n) => (expiresIn(n) ?? 1) < 0).length} 已过期`,
-                `${withExpiry.filter((n) => (expiresIn(n) ?? 1) < 0).length} Expired`,
-              )}
+            <Badge variant={expiredCount > 0 ? "rose" : "emerald"}>
+              {tr(`${expiredCount} 已过期`, `${expiredCount} Expired`)}
             </Badge>
             <span>
               {tr(
@@ -229,7 +231,7 @@ export function BillingView({
           </div>
 
           <div className="mt-2 space-y-2.5">
-            {nodes.map((n) => (
+            {renewals.map(({ node: n, days, permanent }) => (
               <div
                 key={n.id}
                 onClick={() => onSelectNode(n.id)}
@@ -242,9 +244,9 @@ export function BillingView({
                     <WebsiteLink node={n} />
                   </div>
                   <div className="tnum mt-0.5 text-[11px] text-muted-foreground">
-                    {n.expires_at
-                      ? `${tr("到期日：", "Expires: ")}${n.expires_at}`
-                      : tr("长期有效 / 一次性买断", "Permanent / One-time")}
+                    {permanent
+                      ? tr("长期有效 / 一次性买断", "Permanent / One-time")
+                      : `${tr("到期日：", "Expires: ")}${days !== null && n.expires_at ? n.expires_at : "—"}`}
                   </div>
                 </div>
 
